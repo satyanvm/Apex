@@ -70,6 +70,17 @@ function toWorkflowRun(r: ApiRun): WorkflowRun {
   };
 }
 
+/** The API's run-limit message, which says when the visitor can run again. */
+function rateLimitMessage(body: string): string {
+  try {
+    const message = JSON.parse(body)?.error?.message;
+    if (typeof message === "string" && message) return message;
+  } catch {
+    // Not the API's error envelope; use the generic message.
+  }
+  return "Run limit reached. Please try again later.";
+}
+
 async function getJSON<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response;
   try {
@@ -92,6 +103,9 @@ async function getJSON<T>(path: string, init?: RequestInit): Promise<T> {
   }
   if (!res.ok) {
     const body = await res.text();
+    if (res.status === 429) {
+      throw new Error(rateLimitMessage(body));
+    }
     throw new Error(`API ${res.status} on ${path}: ${body.slice(0, 200)}`);
   }
   return res.json() as Promise<T>;

@@ -23,27 +23,6 @@
       }
     },
     {
-      "id": "stripe.createPaymentLink",
-      "label": "Stripe: Create Payment Link",
-      "description": "Create a shareable payment link for an existing Stripe Price.",
-      "kind": "action",
-      "runtime": "http",
-      "search": "stripe payment link checkout sell invoice pay url create",
-      "config": [
-        { "key": "priceId", "label": "Price ID", "control": "text", "required": true, "placeholder": "price_1ABC…", "help": "ID of an existing Stripe Price object" },
-        { "key": "quantity", "label": "Quantity", "control": "text", "required": true, "placeholder": "1" }
-      ],
-      "outputs": ["id", "url", "status", "body"],
-      "credentials": [{ "key": "STRIPE_SECRET_KEY", "help": "Secret key (sk_live_… or sk_test_…)" }],
-      "http": {
-        "method": "POST",
-        "url": "https://api.stripe.com/v1/payment_links",
-        "headers": { "Authorization": "Bearer {{credentials.STRIPE_SECRET_KEY}}", "Content-Type": "application/x-www-form-urlencoded" },
-        "body": "line_items[0][price]={{urlencode config.priceId}}&line_items[0][quantity]={{urlencode config.quantity}}",
-        "outputMap": { "id": "id", "url": "url" }
-      }
-    },
-    {
       "id": "stripe.listCustomers",
       "label": "Stripe: List Customers",
       "description": "List customers on your Stripe account.",
@@ -97,26 +76,6 @@
         "url": "https://{{config.shopDomain}}/admin/api/2024-07/orders.json?status=any&limit={{urlencode config.limit}}",
         "headers": { "X-Shopify-Access-Token": "{{credentials.SHOPIFY_ACCESS_TOKEN}}" },
         "outputMap": { "orders": "orders" }
-      }
-    },
-    {
-      "id": "shopify.listProducts",
-      "label": "Shopify: List Products",
-      "description": "List products from a Shopify store via the Admin REST API.",
-      "kind": "action",
-      "runtime": "http",
-      "search": "shopify products list catalog inventory ecommerce store items",
-      "config": [
-        { "key": "shopDomain", "label": "Shop domain", "control": "text", "required": true, "placeholder": "your-store.myshopify.com" },
-        { "key": "limit", "label": "Limit", "control": "text", "required": true, "placeholder": "50", "help": "Number of products to return (1-250)" }
-      ],
-      "outputs": ["products", "status", "body"],
-      "credentials": [{ "key": "SHOPIFY_ACCESS_TOKEN", "help": "Admin API access token (shpat_…) with read_products scope" }],
-      "http": {
-        "method": "GET",
-        "url": "https://{{config.shopDomain}}/admin/api/2024-07/products.json?limit={{urlencode config.limit}}",
-        "headers": { "X-Shopify-Access-Token": "{{credentials.SHOPIFY_ACCESS_TOKEN}}" },
-        "outputMap": { "products": "products" }
       }
     },
     {

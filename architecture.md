@@ -4,6 +4,10 @@
 > README.md = the design (the "what" and "why"). This file = the "how it actually
 > works right now," the mental models, and a reading path. Updated as we build.
 > If you only half-read the code, read it in the order at the bottom.
+>
+> **Start with §1, §2 and §23 — they describe the system as it is now (Nov 2026).**
+> §§3–18 are the build log from the native-worker era and are historical: the Go
+> worker, lease/heartbeat queue and deterministic planner they describe are gone.
 
 ---
 
@@ -20,55 +24,62 @@ with durability, not with the UI.
 
 | Part | Path | State | Reality |
 |---|---|---|---|
-| Frontend | `apps/web` | **Fully on live API (chunk 16 ✓)** | Next.js 15. Every page consumes the live Go API via `lib/api.ts`. `lib/mock-data.ts` deleted. Dashboard KPIs computed from real runs. |
-| API | `apps/api` | **Postgres-backed, real data only** | Real Go HTTP server + SSE. Persists to Postgres (`DATABASE_URL`); in-memory fallback for tests. Minimal bootstrap seed (1 workspace, AI Digest workflow); no fake runs. |
+| Frontend | `apps/web` | **Fully on live API** | Next.js 15. Every page consumes the live Go API via `lib/api.ts` and refreshes by **polling** (`setInterval`/`setTimeout`, 1.5–5s) — it does not open the SSE endpoints (§23.5). |
+| API | `apps/api` | **Control plane; never executes runs** | Go (chi + pgx). Prompt→graph planner (route → map → reduce, §23.1), workflow/run CRUD, scheduler, piece-trigger poller + webhooks, encrypted credentials (§23.4), per-client run limit (`runlimit.go`), planner traces (`plantrace.go`). Postgres via `DATABASE_URL`; in-memory store for tests. |
 | Contracts | `packages/contracts` | Built | Shared TS types the frontend consumes. |
-| Migrations | `packages/db/migrations` | **Wired (0001,0003,0005,0006)** | Local Postgres via Docker. `0002_rls`/`0004_realtime` are Supabase-only, skipped locally. |
+| Catalog | `packages/nodes` | **Two sources, one catalog** | `catalog/` = 151 hand-written nodes (15 built-ins + 136 integrations in 12 clusters), run by the reasoner. `pieces/` = generated index of 707 Activepieces packages (6,758 actions/triggers) + embeddings, run by the pieces worker. `imported/` is a staging area nothing reads. `LoadCatalog` merges `catalog/` and `pieces/index.json`. |
+| Migrations | `packages/db/migrations` | **0001–0015** | Applied in order by `docker-compose.yml`. `0002_rls`/`0004_realtime` are Supabase-only, skipped locally. `0015_planner_eval` stores planner traces. |
 | Worker | `archive/worker` | **RETIRED (v1-11)** — was the full native engine (chunks 2–15) | Archived 2026-07-21; every run now executes on the Temporal reasoner. Was: separate Go module claiming runs (lease+heartbeat, crash-safe), multi-agent **DAGs** in parallel, real content fetch (arXiv/HN/Reddit/web), **browser** sessions (sim + Browserbase CDP), SMTP email. Kept as the reference implementation of Postgres-only durable execution — see `archive/worker/ARCHIVED.md`. Sections below describing it are historical. |
-| Reasoner | `apps/reasoner` | **Second execution plane (v1-6 ✓)** | Separate Python service. LangGraph graphs run as **Temporal activities** (durability via Temporal event history instead of the Go lease/heartbeat), traced in **Langfuse**, browsing via **Browserbase**, writing the SAME Postgres rows the UI renders. Dispatches `engine='temporal'` runs. Now executes **user-composed graphs dynamically** (§20), not just the static plan→browse→synthesize→deliver flow. |
-| Pieces worker | `apps/pieces-worker` | **Node Temporal activity worker (v1-9 ✓)** | Standalone npm package (outside the pnpm workspace). Loads real `@activepieces/piece-*` npm packages **as a library** and serves ONE activity, `execute_piece`, on queue `agently-pieces`. Every `pieces.*` node runs here, orchestrated by the reasoner's `DynamicWorkflow`. Optional at runtime — no worker ⇒ record-intent, never a failed run (§21). |
+| Reasoner | `apps/reasoner` | **The only run executor** | Python, ~4k lines, all ours. `dispatcher.py` polls queued runs and starts one Temporal workflow per run (id `agently-run-<runId>`, so double starts are rejected) and relays cancellations. `DynamicWorkflow` (`workflow.py`) walks the graph in dependency order, in parallel up to `max_parallel`, one activity per node. Node handlers in `nodes.py`. LangGraph is only used by the static `ReasoningWorkflow`. Traced in Langfuse. Writes the Postgres rows the UI reads. |
+| Pieces worker | `apps/pieces-worker` | **Node Temporal activity worker** | Loads real `@activepieces/piece-*` packages as a library and serves ONE activity, `execute_piece` (`src/execute.ts`, ours), on queue `agently-pieces`. Also runs piece triggers and the dynamic-options server. A missing worker **fails** piece nodes with `PiecesWorkerUnavailable` — the old record-intent behaviour is gone. |
 
-**Where it stands now:** the AI Digest workflow runs for real end-to-end — fetches live
-arXiv papers + HN news, synthesizes a digest, emails it (SMTP), all durably resumable. With
-a real Anthropic key the synthesis is prose; with a Browserbase key the browser is live.
+**Where it stands now:** a prompt becomes a typed graph over the whole catalog, and that
+graph runs durably on Temporal, node by node. Every failure — planning, credentials,
+missing worker — surfaces its reason instead of producing a successful-looking run.
 
 ---
 
 ## 2. How a request flows *today* (trace this in the code)
 
 ```
-Browser (apps/web, a React Server/Client component)
-   │  fetch("/api/runs/123")
-   ▼
-Next.js dev server  ── proxy /api/* ──►  Go API  (apps/web/next.config.ts rewrites)
-   │
-   ▼
-Go API (apps/api)
-   cmd/server/main.go         → builds Platform, starts http.Server on :8080
-   handler/router.go          → chi routes /api/*  to handlers
-   handler/runs.go            → thin HTTP handler, parses + validates
-   services/run_service.go    → use-case logic (List/Get/Launch/cancel)
-   platform/repositories.go   → repository *interfaces*
-   platform/memory.go         → in-memory implementation (seeded by platform/seed.go)
-   │
-   ▼  (for live updates)
-platform/bus.go  → in-process event bus w/ ring buffer
-handler/events.go → SSE stream; client reconnects via Last-Event-ID
+apps/web (Next.js)  ── proxy /api/* ──►  Go API (apps/api)
+                                           handler/router.go → handler/* → services/* → platform/repositories.go
+                                           │
+   1. PLAN    POST /workflows/plan  → services/planner.go:CompilePrompt   (route → map → reduce, §23.1)
+   2. SAVE    POST /workflows       → workflow + versioned graph in Postgres
+   3. LAUNCH  POST /workflows/{slug}/runs, scheduler.go, or POST /hooks/{slug}/{nodeKey}
+              → run_service.go:Launch → runs row, status='queued'
+                                           │
+                                     Postgres (the only link between API and executors)
+                                           │
+   4. DISPATCH  reasoner/dispatcher.py polls queued runs → starts workflow "agently-run-<id>"
+                                           ▼
+                                     Temporal (own Postgres; history = checkpoints)
+                                           │
+   5. EXECUTE   reasoner/workflow.py:DynamicWorkflow → one activity per node
+                ├── built-in/hand-written nodes → reasoner/nodes.py (LLM, http, code, email, loop…)
+                └── pieces.* nodes → prepare_piece_node → execute_piece (Node worker) → record_piece_result
+                                           │
+   6. RESULTS   activities write run_agents / run_logs / artifacts / runs straight to Postgres
+                → web polls GET /runs/{id}, /runs/{id}/logs (§23.5)
 ```
 
-Two things to notice, because they're the good architecture you already have:
+The seams that still hold from the early design:
 
-1. **Storage-agnostic services.** Services depend on repository *interfaces*, not the
-   in-memory store. Swapping in Postgres = writing a new implementation of those
-   interfaces and changing one assembly line in `NewPlatform`. The services don't change.
-   *(This is the seam that makes step "wire Postgres" tractable.)*
-2. **The DB is meant to be the source of truth, but isn't yet.** Today the "source of
-   truth" is a Go map in RAM. That's why nothing survives a restart — and why there's no
-   durability story until Postgres is wired.
+1. **Storage-agnostic services.** Services depend on repository *interfaces*;
+   `platform/postgres_repos.go` and `platform/memory.go` both implement them, and
+   `DATABASE_URL` picks one. Tests run on the in-memory store.
+2. **The API never executes.** It writes a queued row and is done. The reasoner and the
+   pieces worker can crash, restart or scale without the API noticing.
 
 ---
 
 ## 3. The mental models to hold
+
+> *Historical (§§3–6):* written before the worker existed. The control-plane/data-plane
+> split still holds, but "Postgres is the queue" and lease + heartbeat were replaced by
+> Temporal: the dispatcher hands runs to Temporal, and Temporal's history is the
+> checkpoint. See §23.
 
 **Control plane vs data plane.** The API (`apps/api`) *manages* runs — it must stay up
 no matter what an agent does. The worker (`apps/worker`, unbuilt) *executes* runs — it's
@@ -799,6 +810,10 @@ the timer is missing.
 
 ## 19. Code-reading guide — architecture, flow & orchestration (current; supersedes §5)
 
+> *Partly stale:* Pass B step 2 describes the old deterministic + LLM-overlay planner
+> (`deterministicPlan`, `overlayLLM`, `buildGraph`), which no longer exists. The current
+> planner is described in §23.1–23.2.
+
 §5 was written when the worker was unbuilt and the UI ran on `mock-data.ts`. Both are now
 real. Read **this** instead. Three passes, each answering one question. Verified
 file:symbol anchors — every line below points at code that exists today.
@@ -1393,7 +1408,108 @@ their inputs.
 
 ---
 
+## 23. The system as it is now (Nov 2026)
+
+### 23.1 Planner: prompt → graph (`services/planner.go`)
+
+The catalog (~6,900 nodes) is far too big to hand one model, so `CompilePrompt` narrows
+it in stages. Embeddings are for **recall** (don't miss anything), LLMs for **precision**.
+
+| Stage | Code | Model | In → out |
+|---|---|---|---|
+| 0. Offline index | `pieces-worker/src/gen-embeddings.ts` | `PLANNER_EMBED_MODEL` | every action/trigger (~7k) → `pieces/embeddings.bin` |
+| 1. Prefilter | `piecesembed.go:prefilterPieceClusters` | embedding of the prompt | ~719 clusters → top 100. Cluster score = its **best** action (max, not sum). Brute-force in memory, no vector DB. |
+| 2. Route | `piecesrouter.go:routeClusters` | `PLANNER_MAP_MODEL`, 1 call | directory of the 100 (one line each, every action label) → ≤`PLANNER_MAX_CLUSTERS` (16), ranked. Picks are checked against the offered set. |
+| 3. Map | `planner.go:mapPhase` | `PLANNER_MAP_MODEL`, 1 call per cluster, 8 at a time | each cluster's `id — label — description` index → node ids. Empty is fine; a failed call fails the compile. No total cap. |
+| 4. Reduce | `planner.go:authorGraph` | `PLANNER_MODEL` | full schemas of the selected ids + the 15 built-ins → the graph |
+| 5. Validate/repair | `graphProblems` | same | validator errors fed back verbatim, up to 2 repair rounds |
+
+With `PLANNER_SPLIT=on` (off by default), stage 1 is preceded by one small-model call
+that rewrites the request as steps in catalog vocabulary; each step is embedded and the
+rankings are merged round-robin with the whole prompt's (`piecessplit.go`). Measured
+prefilter recall@100 went 95.2% → 100% (evals.md §8).
+
+There is **no fallback graph**: every stage fails with its reason. `plantrace.go` records
+what each stage decided; `cmd/planeval` scores those traces against golden prompts
+(`PieceSelectionMethods` compares embeddings-only vs embeddings + router).
+
+### 23.2 Large graphs are written in sections (`services/planner_sections.go`)
+
+One reduce call must fit the whole graph JSON in `PLANNER_REDUCE_MAX_TOKENS` (32k) and
+`PLANNER_REDUCE_TIMEOUT_S` (180s) — about 30 nodes. So:
+
+1. **Outline call** (every compile): name, schedule, `defaultInput`, `estimatedNodes`,
+   and ordered `sections[{key, goal, nodes}]`, aiming for 8–15 nodes each.
+2. Sectioned when `estimatedNodes > PLANNER_SECTION_THRESHOLD` (25) and there are ≥2
+   sections. Otherwise one call writes it; if that call hits the output cap or times
+   out, it re-outlines with `forceSplit` (≥3 sections).
+3. **One call per section, in order.** Each sees the full request, the outline with the
+   current section marked, the run-input fields, and every node written so far with its
+   output fields. It returns only new nodes.
+4. Each section is validated (trigger only in section 1, non-empty) and then the whole
+   accumulated graph is validated. 3 attempts per section plus one free timeout retry;
+   a bad section 5 never rewrites sections 1–4.
+
+Limits: sections only look backwards, the outline is the only overall plan, and the full
+system prompt is resent on every section call.
+
+### 23.3 How a `pieces.*` node runs
+
+```
+reasoner DynamicWorkflow._run_piece_node                     (workflow.py, ours)
+  ├─ prepare_piece_node      activity, reasoner queue        (activities.py, ours)
+  │     renders config templates; returns the payload incl. a credentialId, never a secret
+  ├─ "execute_piece"         activity BY NAME on queue agently-pieces
+  │     → pieces-worker/src/worker.ts registers it → src/execute.ts (ours)
+  │       resolves + decrypts the credential from Postgres, calls the piece's real run()
+  │       business errors are RETURNED {ok:false}; only infra errors throw (and retry)
+  └─ record_piece_result     activity, reasoner queue        (activities.py, ours)
+        writes the node's status/log/output to Postgres
+```
+
+Temporal only carries the call across queues and records each result in history. All
+three steps are our code.
+
+### 23.4 Credentials are encrypted at rest (`platform/secretbox.go`)
+
+`credentials.data` is sealed with AES-256-GCM under `AGENTLY_CREDENTIALS_KEY` and stored
+as `{"$enc": "v1:<base64(nonce||ciphertext)>"}`. The API seals; the reasoner (`db.py`) and
+the pieces worker (`src/credentials.ts`) open the same envelope. A database dump, backup,
+replica or SQL-injection read leaks only ciphertext; the key lives in the environment.
+GCM also detects tampering. Production (`ENV=production`) refuses to start without the
+key; in dev without it, values are stored as plaintext. At startup
+`EncryptPlaintextCredentials` seals any legacy plaintext rows. Secrets never ride a
+Temporal payload — only a `credentialId`, resolved inside the worker. Losing the key
+makes every stored credential unreadable.
+
+### 23.5 Live updates: polling, not SSE
+
+Checked in code (Nov 2026):
+
+- `handler/events.go` (`/events/stream`, `/runs/{id}/logs/stream`) only forwards events
+  from the **in-process bus** (`platform/bus.go`). Those events are emitted only when the
+  API itself writes: `LogService.Append` and `RunService.Launch/Cancel/Finish`.
+- The reasoner writes `run_logs`, `run_agents` and `runs` **directly to Postgres**
+  (`reasoner/db.py:append_log`, with an advisory lock for `seq`). Nothing bridges those
+  writes to the bus: no `LISTEN/NOTIFY` (the trigger in `0004_realtime.sql` is
+  Supabase-only and not applied locally), and no poller.
+- So the SSE streams would show the API's own lines ("launched", "canceled") but none of
+  the execution logs.
+- The web app doesn't use SSE at all (no `EventSource`). Pages poll REST:
+  run detail every 1.5s while live, runs list 2s, dashboard and workflow 3s.
+
+The UI is correct; it just polls. To make the SSE endpoints meaningful, add a
+Postgres→bus bridge (`LISTEN/NOTIFY` on `run_logs` inserts, or a `seq`-based poller).
+
+---
+
 ## Changelog
+
+- **Doc — §23 added; §§1–2 rewritten (Nov 2026)** — the status table and request flow
+  now describe the current system (Temporal reasoner as sole executor, catalog sources,
+  polling UI). §23 documents the route → map → reduce planner, sectioned graph writing,
+  the `pieces.*` execution path, credential encryption, and the finding that SSE does not
+  carry reasoner-written logs. §§3–6 and §19 Pass B marked historical/stale.
 
 - **v1-11 (DONE) — §22 added** — full node surface + DB-backed credentials. 707
   Activepieces packages installed (5,304 action nodes indexed; 5,497 total in the web

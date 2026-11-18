@@ -117,8 +117,8 @@ func TestLayoutGraph_DepthColumns(t *testing.T) {
 func TestServicesOf_SkipsBuiltins(t *testing.T) {
 	got := servicesOf([]domain.GraphNode{
 		{Key: "t", Type: "trigger.manual"},
-		{Key: "s", Type: "slack.sendMessage"},
-		{Key: "g", Type: "github.createIssue"},
+		{Key: "s", Type: "slack.webhookPost"},
+		{Key: "g", Type: "github.getRepo"},
 		{Key: "g2", Type: "github.listIssues"},
 		{Key: "o", Type: "output.report"},
 	})

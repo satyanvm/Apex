@@ -288,3 +288,76 @@ test('buildIndex emits contract-conformant nodes for installed pieces', () => {
     }
   }
 });
+
+// --- telegram-bot guards ------------------------------------------------------
+
+const GOOD_TG_TOKEN = '123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw0';
+
+function fakeTelegram(sent: Array<{ token: string; format: unknown }>): LoadedPiece {
+  return fakePiece({
+    slug: 'telegram-bot',
+    packageName: '@activepieces/piece-telegram-bot',
+    actions: {
+      send_text_message: {
+        name: 'send_text_message',
+        displayName: 'Send Text Message',
+        description: 'Sends text',
+        props: { format: { type: 'STATIC_DROPDOWN', defaultValue: 'MarkdownV2' } },
+        run: async (ctx: any) => {
+          if (ctx.propsValue.format === 'MarkdownV2') {
+            throw new Error(
+              JSON.stringify({ response: { status: 400, body: { ok: false, description: "Bad Request: can't parse entities: Character '.' is reserved" } } }),
+            );
+          }
+          sent.push({ token: ctx.auth.secret_text, format: ctx.propsValue.format });
+          return { ok: true };
+        },
+      },
+    },
+  });
+}
+
+test('telegram: a bot ID instead of the token fails with a clear error before calling Telegram', async () => {
+  for (const bad of ['6766880683', '@my_news_bot', 'not-a-token']) {
+    process.env.AP_TG_AUTH = bad;
+    const sent: Array<{ token: string; format: unknown }> = [];
+    const exec = makeExecutePiece(registryWith(fakeTelegram(sent)));
+    const res = await exec({
+      piece: '@activepieces/piece-telegram-bot', action: 'send_text_message',
+      props: { format: 'None' }, authEnvKey: 'AP_TG_AUTH',
+    });
+    assert.equal(res.ok, false);
+    if (!res.ok) {
+      assert.equal(res.errorType, 'InvalidCredential');
+      assert.match(res.error, /BotFather/);
+    }
+    assert.equal(sent.length, 0);
+  }
+});
+
+test('telegram: whitespace and a pasted "bot" prefix are cleaned off the token', async () => {
+  const sent: Array<{ token: string; format: unknown }> = [];
+  const exec = makeExecutePiece(registryWith(fakeTelegram(sent)));
+  for (const raw of [`  ${GOOD_TG_TOKEN}\n`, `bot${GOOD_TG_TOKEN}`, `https://api.telegram.org/bot${GOOD_TG_TOKEN}/getMe`]) {
+    process.env.AP_TG_AUTH = raw;
+    const res = await exec({
+      piece: '@activepieces/piece-telegram-bot', action: 'send_text_message',
+      props: { format: 'None' }, authEnvKey: 'AP_TG_AUTH',
+    });
+    assert.equal(res.ok, true, JSON.stringify(res));
+  }
+  assert.deepEqual(sent.map((s) => s.token), [GOOD_TG_TOKEN, GOOD_TG_TOKEN, GOOD_TG_TOKEN]);
+});
+
+test('telegram: MarkdownV2 parse failure is resent once as plain text', async () => {
+  process.env.AP_TG_AUTH = GOOD_TG_TOKEN;
+  const sent: Array<{ token: string; format: unknown }> = [];
+  const exec = makeExecutePiece(registryWith(fakeTelegram(sent)));
+  // format unset → piece default MarkdownV2 → 400 → retried as None.
+  const res = await exec({
+    piece: '@activepieces/piece-telegram-bot', action: 'send_text_message',
+    props: {}, authEnvKey: 'AP_TG_AUTH',
+  });
+  assert.equal(res.ok, true, JSON.stringify(res));
+  assert.deepEqual(sent, [{ token: GOOD_TG_TOKEN, format: 'None' }]);
+});

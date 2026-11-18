@@ -71,6 +71,7 @@ function credentialKeyFor(slug: string): string {
   return `AP_${slug.toUpperCase().replace(/-/g, '_')}_AUTH`;
 }
 
+// This is the function for returning the auth type for the piece
 function authBlock(piece: LoadedPiece): IndexAuth {
   const t = String(piece.auth?.type ?? '').toLowerCase();
   if (!t) return { type: 'none', credentialKey: null, required: false };
@@ -78,7 +79,7 @@ function authBlock(piece: LoadedPiece): IndexAuth {
     type: t, // oauth2 | secret_text | basic_auth | custom_auth (framework enum, lower-cased)
     credentialKey: credentialKeyFor(piece.slug),
     required: piece.auth?.required !== false,
-  };
+};
   if (piece.auth?.displayName) auth.displayName = String(piece.auth.displayName);
   if ((piece.auth as any)?.description) auth.description = String((piece.auth as any).description);
   if (t === 'custom_auth') {

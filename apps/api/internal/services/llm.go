@@ -117,13 +117,13 @@ func llmProvider(model string) string {
 	return "gemini"
 }
 
-// planLLMWith sends a JSON-only completion using the requested model. The model
+// dispatchLLM sends a JSON-only completion using the requested model. The model
 // argument is intentionally honoured: map uses the small model, reduce the strong
 // one, and the provider follows the model name (isMoonshotModel). (Its
 // predecessor accepted a model and then silently ignored it, running whatever
 // provider the environment happened to hold — which defeated the whole point of
 // having tiers.)
-func planLLMWith(ctx context.Context, model string, maxTokens int, timeout time.Duration, system string, msgs []llmMsg) (string, error) {
+func dispatchLLM(ctx context.Context, model string, maxTokens int, timeout time.Duration, system string, msgs []llmMsg) (string, error) {
 	switch llmProvider(model) {
 	case "ollama":
 		return planLLMOllama(ctx, model, maxTokens, timeout, system, msgs)
@@ -269,9 +269,18 @@ func planLLMGemini(ctx context.Context, model string, maxTokens int, timeout tim
 			} `json:"content"`
 			FinishReason string `json:"finishReason"`
 		} `json:"candidates"`
+		UsageMetadata struct {
+			PromptTokenCount     int `json:"promptTokenCount"`
+			CandidatesTokenCount int `json:"candidatesTokenCount"`
+			ThoughtsTokenCount   int `json:"thoughtsTokenCount"`
+		} `json:"usageMetadata"`
 	}
 	if err := json.Unmarshal(raw, &parsed); err != nil {
 		return "", fmt.Errorf("%s: unparseable response: %w", model, err)
+	}
+	if u := usageOf(ctx); u != nil {
+		u.input, u.output, u.thinking = parsed.UsageMetadata.PromptTokenCount,
+			parsed.UsageMetadata.CandidatesTokenCount, parsed.UsageMetadata.ThoughtsTokenCount
 	}
 	if len(parsed.Candidates) == 0 {
 		return "", fmt.Errorf("%s: gemini returned no candidates: %s", model, truncateStr(string(raw), 300))

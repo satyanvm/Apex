@@ -103,7 +103,7 @@ class PiecesIndexTest(unittest.TestCase):
 
     def test_is_piece_type(self):
         self.assertTrue(pieces.is_piece_type("pieces.slack.send_channel_message"))
-        self.assertFalse(pieces.is_piece_type("slack.sendMessage"))
+        self.assertFalse(pieces.is_piece_type("slack.webhookPost"))
         self.assertFalse(pieces.is_piece_type("agent.llm"))
 
 

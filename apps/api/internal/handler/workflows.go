@@ -144,8 +144,13 @@ func launchRun(p *services.Platform) http.HandlerFunc {
 			if err != nil {
 				return nil, 0, err
 			}
+			client := clientIP(r)
+			if err := p.RunLimit.Take(client); err != nil {
+				return nil, 0, err
+			}
 			detail, err := p.Runs.Launch(slug, input)
 			if err != nil {
+				p.RunLimit.Refund(client)
 				return nil, 0, err
 			}
 			return detail, http.StatusCreated, nil

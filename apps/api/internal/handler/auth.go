@@ -2,6 +2,7 @@ package handler
 
 import (
 	"crypto/subtle"
+	"net"
 	"net/http"
 	"os"
 	"strings"
@@ -36,6 +37,23 @@ func authMiddleware(token string) func(http.Handler) http.Handler {
 
 func authExempt(path string) bool {
 	return path == "/api/health" || strings.HasPrefix(path, "/api/hooks/")
+}
+
+// clientIP identifies the visitor behind a request. The API only sees the web
+// proxy's address, so it reads X-Forwarded-For, taking the last entry: that is
+// the one a reverse proxy in front of the web app appends, while earlier entries
+// are whatever the client sent. Without such a proxy the client controls the
+// whole header.
+func clientIP(r *http.Request) string {
+	forwarded := strings.Split(r.Header.Get("X-Forwarded-For"), ",")
+	if ip := strings.TrimSpace(forwarded[len(forwarded)-1]); ip != "" {
+		return ip
+	}
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
 }
 
 // corsOrigins reads CORS_ORIGINS (comma-separated); localhost when unset.

@@ -11,6 +11,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { CredentialResolver } from './credentials';
 import { actionOf, LoadedPiece, PieceAction, Registry } from './pieces';
+import { checkTelegramToken, isTelegramParseError, TELEGRAM_SLUG } from './telegram';
 
 export interface ExecutePieceInput {
   piece: string; // "@activepieces/piece-slack"
@@ -77,12 +78,36 @@ export function makeExecutePiece(registry: Registry, resolveCredential?: Credent
       }
     }
 
-    try {
-      const output = await withTimeout(
-        runAction(piece, action, input.props, auth),
+    if (piece.slug === TELEGRAM_SLUG && auth !== undefined) {
+      const check = checkTelegramToken(String(auth));
+      if (!check.ok) {
+        return { ok: false, error: check.reason, errorType: 'InvalidCredential' };
+      }
+      auth = secretText(check.token);
+    }
+
+    const run = (props: Record<string, unknown>) =>
+      withTimeout(
+        runAction(piece, action, props, auth),
         RUN_TIMEOUT_MS,
         `piece run exceeded ${RUN_TIMEOUT_MS / 1000}s`,
       );
+
+    try {
+      let output: unknown;
+      try {
+        output = await run(input.props);
+      } catch (err) {
+        // Telegram rejected the markup (400), so nothing was sent: resend the
+        // same text as plain text instead of failing the run.
+        const canRetryPlain =
+          piece.slug === TELEGRAM_SLUG &&
+          action.props?.format !== undefined &&
+          input.props.format !== 'None' &&
+          isTelegramParseError(err);
+        if (!canRetryPlain) throw err;
+        output = await run({ ...input.props, format: 'None' });
+      }
       return { ok: true, output: jsonSafe(output) };
     } catch (err) {
       const e = err as Error & { errorType?: string };
@@ -107,14 +132,9 @@ export function makeExecutePiece(registry: Registry, resolveCredential?: Credent
 export function normalizeDbAuth(data: Record<string, unknown>, piece: LoadedPiece): unknown {
   const authType = String(piece.auth?.type ?? '').toUpperCase();
   switch (authType) {
-    case 'SECRET_TEXT': {
-      const value = String(data.value ?? '');
-      // eslint-disable-next-line no-new-wrappers
-      const dual = new String(value) as String & { secret_text: string; type: string };
-      dual.secret_text = value;
-      dual.type = 'SECRET_TEXT';
-      return dual;
-    }
+    case 'SECRET_TEXT':
+      // Pasted tokens often carry a trailing newline or space.
+      return secretText(String(data.value ?? '').trim());
     case 'BASIC_AUTH':
       return { username: String(data.username ?? ''), password: String(data.password ?? '') };
     case 'CUSTOM_AUTH':
@@ -163,16 +183,24 @@ export function normalizeAuth(raw: string, piece: LoadedPiece): unknown {
         ? { username: raw.slice(0, i), password: raw.slice(i + 1) }
         : { username: raw, password: '' };
     }
-    case 'SECRET_TEXT': {
-      // eslint-disable-next-line no-new-wrappers
-      const dual = new String(raw) as String & { secret_text: string; type: string };
-      dual.secret_text = raw;
-      dual.type = 'SECRET_TEXT';
-      return dual;
-    }
+    case 'SECRET_TEXT':
+      return secretText(raw.trim());
     default:
       return raw;
   }
+}
+
+/**
+ * Secret-text auth as a String object that also carries `.secret_text`, so it
+ * works for pieces that use `context.auth` as the bare token and for pieces
+ * that read `context.auth.secret_text`.
+ */
+function secretText(value: string): unknown {
+  // eslint-disable-next-line no-new-wrappers
+  const dual = new String(value) as String & { secret_text: string; type: string };
+  dual.secret_text = value;
+  dual.type = 'SECRET_TEXT';
+  return dual;
 }
 
 /** Build the minimal ActionContext and invoke the action's real run(). */

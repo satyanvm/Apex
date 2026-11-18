@@ -23,7 +23,11 @@ func main() {
 	// Load .env from the repo root (best-effort) so DATABASE_URL, GEMINI_API_KEY
 	// and SMTP creds are present without manual exporting. Real env
 	// vars always win — godotenv does not overwrite what's already set.
-	_ = godotenv.Load(".env", "../.env", "../../.env")
+	// One file per call: godotenv.Load stops at the first file that is missing,
+	// so passing all three would load nothing when started from apps/api.
+	for _, f := range []string{".env", "../.env", "../../.env"} {
+		_ = godotenv.Load(f)
+	}
 
 	pretty := os.Getenv("ENV") != "production"
 	logger := platform.NewLogger(pretty, "svc", "api")
@@ -52,6 +56,7 @@ func main() {
 	// will fail. Refuse to start instead, and name the thing that is wrong —
 	// finding out at boot is cheap, finding out from a user's failed workflow
 	// is not.
+	// These are the errors which can surface as the compiler has no deterministic floor, so, check them initially itself
 	for _, check := range []func() error{
 		services.RequirePlannerKeys,
 		services.RequireNodeCatalog,
@@ -95,6 +100,15 @@ func main() {
 		logger.Info("encrypted plaintext credentials", "count", sealed)
 	}
 	opts.Pool = pool
+	services.PlanTraceSink = func(t *services.PlanTrace) {
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			if err := services.InsertPlanTrace(ctx, pool, t); err != nil {
+				logger.Warn("could not store plan trace", "error", err.Error())
+			}
+		}()
+	}
 
 	plat := services.NewPlatform(opts)
 

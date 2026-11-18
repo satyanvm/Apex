@@ -22,6 +22,7 @@ type Platform struct {
 	Workflows     *WorkflowService
 	Agents        *AgentService
 	Runs          *RunService
+	RunLimit      *RunLimiter
 	Logs          *LogService
 	Browser       *BrowserService
 	Notifications *NotificationService
@@ -102,6 +103,7 @@ func NewPlatform(opts Options) *Platform {
 		Workflows:     NewWorkflowService(deps),
 		Agents:        NewAgentService(deps),
 		Runs:          NewRunService(deps, emit, logs),
+		RunLimit:      NewRunLimiter(runLimitFromEnv(), time.Now),
 		Logs:          logs,
 		Browser:       NewBrowserService(deps, emit),
 		Notifications: NewNotificationService(deps, emit),
