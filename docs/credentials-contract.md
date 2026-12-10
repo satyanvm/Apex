@@ -67,3 +67,25 @@ workflow's current graph without executing anything
   overrides it. Scheduled and webhook launches record the run as failed with
   the same reason instead. `RUN_CREDENTIAL_CHECK=off` disables the check.
 
+
+## WhatsApp connect (Embedded Signup)
+
+`pieces.whatsapp` credentials can be created without typing values
+(`apps/api/internal/services/whatsapp_service.go`):
+
+```text
+GET  /api/integrations/whatsapp/config    -> {configured, appId, configId, graphVersion}
+POST /api/integrations/whatsapp/connect   {code, wabaId?, phoneNumberId?, name?}
+                                          -> 201 {credential, businessAccountId, phoneNumbers}
+POST /api/integrations/whatsapp/register  {credentialId, phoneNumberId, pin} -> {registered}
+```
+
+The credential dialog runs Meta's Embedded Signup popup (FB.login with the
+configuration id) and posts the returned code. The API exchanges it with the app
+secret, takes the WhatsApp Business Account from the token's granted scopes (or
+checks the one the popup reported against them), subscribes the app to it, and
+stores `{access_token, businessAccountId}` like a manually entered credential.
+Numbers that are not on the Cloud API yet are activated through `register` with
+a 6-digit two-step-verification PIN. It needs `META_APP_ID`, `META_APP_SECRET`
+and `WHATSAPP_EMBEDDED_SIGNUP_CONFIG_ID`; without them the dialog shows only the
+manual form.

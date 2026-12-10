@@ -3,6 +3,7 @@ package handler
 import (
 	"net/http"
 
+	"github.com/agently/api/internal/domain"
 	"github.com/agently/api/internal/services"
 )
 
@@ -59,4 +60,62 @@ func disconnectGoogle(p *services.Platform) http.HandlerFunc {
 			return map[string]any{"disconnected": p.Integrations.Disconnect("google")}, http.StatusOK, nil
 		})
 	}
+}
+
+// WhatsApp Embedded Signup (services/whatsapp_service.go).
+//
+//	GET  /api/integrations/whatsapp/config    → {configured, appId, configId, graphVersion}
+//	POST /api/integrations/whatsapp/connect   → {code, wabaId?, phoneNumberId?, name?}
+//	                                            → 201 {credential, businessAccountId, phoneNumbers}
+//	POST /api/integrations/whatsapp/register  → {credentialId, phoneNumberId, pin} → 200 {registered}
+
+func whatsappConfig(p *services.Platform) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		handle(w, func() (any, int, error) {
+			return p.WhatsApp.Config(), http.StatusOK, nil
+		})
+	}
+}
+
+func whatsappConnect(p *services.Platform) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		handle(w, func() (any, int, error) {
+			body, _ := decodeBody(r)
+			res, err := p.WhatsApp.Connect(r.Context(), services.WhatsAppConnectInput{
+				Code:          bodyString(body, "code"),
+				WABAID:        bodyString(body, "wabaId"),
+				PhoneNumberID: bodyString(body, "phoneNumberId"),
+				Name:          bodyString(body, "name"),
+			})
+			if err != nil {
+				return nil, 0, err
+			}
+			return res, http.StatusCreated, nil
+		})
+	}
+}
+
+func whatsappRegister(p *services.Platform) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		handle(w, func() (any, int, error) {
+			body, _ := decodeBody(r)
+			err := p.WhatsApp.Register(r.Context(),
+				domain.CredentialId(bodyString(body, "credentialId")),
+				bodyString(body, "phoneNumberId"),
+				bodyString(body, "pin"))
+			if err != nil {
+				return nil, 0, err
+			}
+			return map[string]any{"registered": true}, http.StatusOK, nil
+		})
+	}
+}
+
+// bodyString reads a string field from a decoded JSON body ("" when absent).
+func bodyString(body map[string]any, key string) string {
+	if body == nil {
+		return ""
+	}
+	s, _ := body[key].(string)
+	return s
 }

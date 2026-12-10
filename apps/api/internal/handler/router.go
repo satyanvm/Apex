@@ -75,6 +75,11 @@ func NewRouter(p *services.Platform) chi.Router {
 		r.Get("/integrations/google/connect", connectGoogle(p))
 		r.Get("/integrations/google/callback", googleCallback(p))
 		r.Post("/integrations/google/disconnect", disconnectGoogle(p))
+		// WhatsApp Embedded Signup: the browser runs FB.login, then hands the
+		// code here; the result is a stored pieces.whatsapp credential.
+		r.Get("/integrations/whatsapp/config", whatsappConfig(p))
+		r.Post("/integrations/whatsapp/connect", whatsappConnect(p))
+		r.Post("/integrations/whatsapp/register", whatsappRegister(p))
 
 		r.Get("/events/stream", eventsStream(p))
 	})

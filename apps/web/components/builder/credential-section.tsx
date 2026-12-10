@@ -15,6 +15,7 @@ import {
 import { credentialTypeDef, type CredentialTypeDef } from "./credential-types";
 import { useCredentials } from "./credentials-context";
 import { DynamicField } from "./dynamic-field";
+import { WhatsAppConnect } from "./whatsapp-connect";
 import type { NodeField } from "./node-catalog";
 
 /**
@@ -264,6 +265,10 @@ export function CredentialModal({
 
       <form onSubmit={handleSave}>
       <div className="max-h-[55vh] overflow-y-auto px-5 py-4 space-y-4">
+        {!isEdit && typeDef.id === "pieces.whatsapp" && (
+          <WhatsAppConnect disabled={busy} onConnected={(cred) => onSaved(cred)} />
+        )}
+
         <div>
           <label className="block text-[12px] font-medium text-fg mb-1.5">
             Name

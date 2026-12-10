@@ -30,6 +30,7 @@ type Platform struct {
 	Stats         *StatsService
 	Integrations  *IntegrationService
 	Credentials   *CredentialService
+	WhatsApp      *WhatsAppService
 }
 
 // Options configure platform construction. Tests may provide in-memory
@@ -93,6 +94,7 @@ func NewPlatform(opts Options) *Platform {
 	emit := NewEmitter(bus, clock, workspaceID)
 
 	logs := NewLogService(deps, emit)
+	creds := NewCredentialService(deps)
 
 	return &Platform{
 		Repos:         repos,
@@ -110,6 +112,7 @@ func NewPlatform(opts Options) *Platform {
 		Activity:      NewActivityService(deps),
 		Stats:         NewStatsService(deps),
 		Integrations:  NewIntegrationService(deps, &http.Client{Timeout: 20 * time.Second}),
-		Credentials:   NewCredentialService(deps),
+		Credentials:   creds,
+		WhatsApp:      NewWhatsAppService(deps, creds, &http.Client{Timeout: 20 * time.Second}),
 	}
 }

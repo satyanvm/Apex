@@ -67,7 +67,7 @@ def topo_order(graph: list[dict[str, Any]]) -> list[dict[str, Any]]:
         if key in by_key:
             raise GraphError(f"duplicate node key: {key}")
         by_key[key] = n
-
+    
     # indegree + adjacency over dependsOn (dep → node).
     indeg: dict[str, int] = {k: 0 for k in by_key}
     dependents: dict[str, list[str]] = {k: [] for k in by_key}
@@ -78,6 +78,7 @@ def topo_order(graph: list[dict[str, Any]]) -> list[dict[str, Any]]:
             indeg[key] += 1
             dependents[dep].append(key)
 
+    # order_index is key to position mapping
     order_index = {n["key"]: i for i, n in enumerate(graph)}
     ready = sorted((k for k, d in indeg.items() if d == 0), key=lambda k: order_index[k])
     ordered: list[dict[str, Any]] = []
