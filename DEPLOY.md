@@ -160,3 +160,15 @@ can't be decrypted. To back up the database:
 ```bash
 docker compose -f docker-compose.prod.yml exec -T postgres pg_dump -U agently agently > apex-backup.sql
 ```
+
+### Site visitors
+
+Sign in as the site owner and open `/api/auth/me` in the same browser. Set
+`VISITOR_ADMIN_MEMBER_ID` in the API environment to that account's `user.id`.
+Apply migration `0017_visitors.sql` and recreate the API and web services with
+the new build. The account menu then links to **Site visitors** at `/visitors`.
+
+Recording starts when the new web app is served. Each page navigation updates
+the first and latest visit, page-view count and latest site section. Signed-in
+activity is grouped by account. Anonymous activity is grouped by a first-party
+browser cookie and stays separate after sign-in.

@@ -1,4 +1,5 @@
 import "./globals.css";
+import { VisitTracker } from "@/components/visit-tracker";
 import type { Metadata } from "next";
 import { GeistSans } from "geist/font/sans";
 import { GeistMono } from "geist/font/mono";
@@ -35,7 +36,7 @@ export default function RootLayout({
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInit }} />
       </head>
-      <body className="min-h-screen antialiased">{children}</body>
+      <body className="min-h-screen antialiased"><VisitTracker />{children}</body>
     </html>
   );
 }

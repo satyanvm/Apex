@@ -2,6 +2,7 @@
  *  cookie set by the API, so nothing here stores a token. */
 
 export interface AccountUser {
+  canViewVisitors: boolean;
   id: string;
   name: string;
   email: string;

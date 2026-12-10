@@ -27,14 +27,15 @@ type memberKey struct{}
 
 // accountUser is what the web app sees of the signed-in member.
 type accountUser struct {
-	ID       domain.MemberId `json:"id"`
-	Name     string          `json:"name"`
-	Email    string          `json:"email"`
-	Initials string          `json:"initials"`
+	CanViewVisitors bool            `json:"canViewVisitors"`
+	ID              domain.MemberId `json:"id"`
+	Name            string          `json:"name"`
+	Email           string          `json:"email"`
+	Initials        string          `json:"initials"`
 }
 
 func userOf(m domain.Member) accountUser {
-	return accountUser{ID: m.ID, Name: m.Name, Email: m.Email, Initials: m.Initials}
+	return accountUser{CanViewVisitors: visitorAdmin(m), ID: m.ID, Name: m.Name, Email: m.Email, Initials: m.Initials}
 }
 
 // sessionMiddleware requires a valid session cookie on every route that is not

@@ -34,6 +34,9 @@ func NewRouter(p *services.Platform) chi.Router {
 		// Anonymous playground: streams a compile, never saves or runs anything.
 		r.Post("/public/compile", newPublicCompiler().handler())
 
+		r.Post("/public/visit", recordVisit(p))
+		r.Get("/visitors", listVisitors(p))
+
 		r.Get("/dashboard", dashboard(p))
 
 		r.Get("/workflows", listWorkflows(p))

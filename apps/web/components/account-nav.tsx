@@ -39,7 +39,7 @@ export function AccountNav({ className }: { className?: string }) {
           Sign in
         </Link>
         <Link
-          href={signInHref(back, "signup")}
+          href={signInHref(back === "/dashboard" ? "/workflows?new=1" : back, "signup")}
           className="flex h-8 items-center bg-fg px-3.5 text-[13px] font-medium text-bg transition-opacity hover:opacity-90"
         >
           Sign up
@@ -98,6 +98,11 @@ function AccountMenu({ user, inConsole, className }: { user: AccountUser; inCons
             <p className="truncate text-[13px] font-medium text-fg">{user.name}</p>
             <p className="truncate text-[12px] text-muted">{user.email}</p>
           </div>
+          {user.canViewVisitors && (
+            <Link href="/visitors" role="menuitem" className="flex items-center gap-2 px-3 py-2 text-[13px] hover:bg-surface-2">
+              <LayoutDashboard className="size-4 text-muted" /> Site visitors
+            </Link>
+          )}
           {!inConsole && (
             <Link
               href="/dashboard"

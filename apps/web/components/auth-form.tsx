@@ -22,7 +22,7 @@ export function AuthForm({ mode }: { mode: "signin" | "signup" }) {
   // on, so the landing page's "Start building" can point here for everyone.
   React.useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const target = safeNext(params.get("next"));
+    const target = safeNext(params.get("next") ?? (mode === "signup" ? "/workflows?new=1" : "/dashboard"));
     setNext(target);
     if (params.get("error") === "google") {
       setError("Google sign-in didn't complete. Please try again.");
@@ -31,7 +31,7 @@ export function AuthForm({ mode }: { mode: "signin" | "signup" }) {
       .then((u) => u && window.location.replace(target))
       .catch(() => {});
     fetchAuthProviders().then((p) => setGoogle(p.google));
-  }, []);
+  }, [mode]);
 
   const signup = mode === "signup";
 

@@ -197,6 +197,7 @@ type CredentialRepo interface {
 
 // Repositories is the full set of repositories handed to services.
 type Repositories struct {
+	Visitors      VisitorRepo
 	Accounts      AccountRepo
 	Workspace     WorkspaceRepo
 	Members       MemberRepo

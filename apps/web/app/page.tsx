@@ -95,7 +95,7 @@ function Hero() {
               See a live workflow
             </Link>
             <Link
-              href="/signup?next=%2Fdashboard"
+              href="/signup?next=%2Fworkflows%3Fnew%3D1"
               className="group flex h-14 items-center justify-center gap-2 bg-accent px-7 text-[17px] font-medium text-accent-fg transition-colors hover:bg-accent-soft"
             >
               Start building
@@ -433,7 +433,7 @@ function CTA() {
           </p>
           <div className="mt-9 flex flex-col gap-3 sm:flex-row">
             <Link
-              href="/signup?next=%2Fdashboard"
+              href="/signup?next=%2Fworkflows%3Fnew%3D1"
               className="group flex h-14 items-center justify-center gap-2 bg-accent px-7 text-[17px] font-medium text-accent-fg transition-colors hover:bg-accent-soft"
             >
               Open the console

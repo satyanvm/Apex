@@ -59,6 +59,7 @@ type store struct {
 	activity     []domain.ActivityEvent
 	integrations []domain.Integration
 	credentials  []domain.Credential
+	visitors     map[string]Visitor
 	accounts     map[domain.MemberId]string // member → password hash
 	authSessions map[string]memSession      // token hash → session
 }
@@ -84,6 +85,7 @@ func NewMemoryRepositories(data MemoryData) *Repositories {
 		activity:  append([]domain.ActivityEvent(nil), data.Activity...),
 	}
 	return &Repositories{
+		Visitors:      &memoryVisitors{s},
 		Accounts:      &accountRepo{s},
 		Workspace:     &workspaceRepo{s},
 		Members:       &memberRepo{s},
