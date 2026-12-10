@@ -70,25 +70,6 @@ func NewRouter(p *services.Platform) chi.Router {
 		r.Put("/credentials/{id}", updateCredential(p))
 		r.Delete("/credentials/{id}", deleteCredential(p))
 
-		// Market intelligence: competitors we watch, the page versions and
-		// signals the reasoner's intel.* nodes record (services/intel_service.go).
-		r.Get("/competitors", listCompetitors(p))
-		r.Post("/competitors", createCompetitor(p))
-		r.Get("/competitors/{id}", getCompetitor(p))
-		r.Put("/competitors/{id}", updateCompetitor(p))
-		r.Delete("/competitors/{id}", archiveCompetitor(p))
-		r.Get("/competitors/{id}/snapshots", listCompetitorSnapshots(p))
-		r.Get("/snapshots/{id}", getSnapshot(p))
-		r.Get("/signals", listSignals(p))
-		r.Get("/signals/{id}", getSignal(p))
-		r.Get("/brand", getBrand(p))
-		r.Put("/brand", updateBrand(p))
-
-		// Ready-made playbooks to start from (services/playbooks.go).
-		r.Get("/playbooks", listPlaybooks(p))
-		r.Get("/playbooks/{id}", getPlaybook(p))
-		r.Post("/playbooks/{id}/install", installPlaybook(p))
-
 		// Approvals: drafts waiting for a person (services/approval_service.go).
 		r.Get("/approvals", listApprovals(p))
 		r.Get("/approvals/{id}", getApproval(p))

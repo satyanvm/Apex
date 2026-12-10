@@ -4,9 +4,9 @@ import { GeistSans } from "geist/font/sans";
 import { GeistMono } from "geist/font/mono";
 
 export const metadata: Metadata = {
-  title: "Agently — Competitor signals to approved marketing",
+  title: "Workflow Apex: plain English to durable workflows",
   description:
-    "Agently watches your competitors and the market, drafts the marketing response in your brand voice, and publishes only what a person approves — with every item traceable to the signal that caused it.",
+    "Describe a workflow in plain English. Workflow Apex compiles it into a typed graph across 700+ integrations and runs it durably, with approvals, retries and failure alerts.",
   metadataBase: new URL("https://agently.dev"),
 };
 

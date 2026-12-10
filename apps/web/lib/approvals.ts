@@ -1,6 +1,6 @@
 /**
- * Client for the signal → approval loop: approvals (the Inbox), competitors,
- * signals and brand context. Shapes mirror apps/api/internal/domain/marketing.go
+ * Client for approvals (the Inbox): drafts a workflow paused on for a person,
+ * and the signals that caused them. Shapes mirror apps/api/internal/domain/marketing.go
  * and services/approval_service.go; nothing here is synthesized.
  */
 import { getJSON } from "./api";
@@ -116,95 +116,6 @@ export function decideApproval(
   });
 }
 
-/* ------------------------------ competitors ------------------------------ */
-
-export const PAGE_KINDS = ["pricing", "changelog", "blog", "careers", "other"] as const;
-export type PageKind = (typeof PAGE_KINDS)[number];
-
-export interface CompetitorPage {
-  kind: PageKind;
-  url: string;
-  render: "http" | "browser";
-}
-
-export interface Competitor {
-  id: string;
-  name: string;
-  website: string;
-  pages: CompetitorPage[];
-  notes: string;
-  createdAt: string;
-  updatedAt: string;
-  archivedAt: string | null;
-}
-
-export interface SnapshotSummary {
-  id: string;
-  pageKind: string;
-  url: string;
-  runId: string | null;
-  fetchedVia: string;
-  title: string;
-  chars: number;
-  fetchedAt: string;
-  lastSeenAt: string;
-}
-
-export type CompetitorInput = Pick<Competitor, "name" | "website" | "pages" | "notes">;
-
-export function fetchCompetitors(): Promise<Competitor[]> {
-  return getJSON<Competitor[]>("/api/competitors");
-}
-
-export function createCompetitor(input: CompetitorInput): Promise<Competitor> {
-  return getJSON<Competitor>("/api/competitors", { method: "POST", body: JSON.stringify(input) });
-}
-
-export function updateCompetitor(id: string, input: Partial<CompetitorInput>): Promise<Competitor> {
-  return getJSON<Competitor>(`/api/competitors/${encodeURIComponent(id)}`, {
-    method: "PUT",
-    body: JSON.stringify(input),
-  });
-}
-
-export async function archiveCompetitor(id: string): Promise<void> {
-  const res = await fetch(`/api/competitors/${encodeURIComponent(id)}`, { method: "DELETE" });
-  if (!res.ok) throw new Error(`API ${res.status}: ${(await res.text()).slice(0, 200)}`);
-}
-
-export function fetchSnapshots(competitorId: string): Promise<SnapshotSummary[]> {
-  return getJSON<SnapshotSummary[]>(`/api/competitors/${encodeURIComponent(competitorId)}/snapshots?limit=100`);
-}
-
-export function fetchSignals(params: { competitorId?: string; limit?: number } = {}): Promise<Signal[]> {
-  const q = new URLSearchParams();
-  if (params.competitorId) q.set("competitorId", params.competitorId);
-  q.set("limit", String(params.limit ?? 25));
-  return getJSON<Signal[]>(`/api/signals?${q}`);
-}
-
-/* ------------------------------ brand context ------------------------------ */
-
-export interface BrandContext {
-  voice: string;
-  productFacts: string;
-  positioning: string;
-  avoidClaims: string;
-  updatedAt: string;
-  updatedBy: string;
-}
-
-export function fetchBrand(): Promise<BrandContext> {
-  return getJSON<BrandContext>("/api/brand");
-}
-
-export function saveBrand(input: Omit<BrandContext, "updatedAt">): Promise<BrandContext> {
-  return getJSON<BrandContext>("/api/brand", { method: "PUT", body: JSON.stringify(input) });
-}
-
-/* -------------------------- remembered approver name -------------------------- */
-
-const NAME_KEY = "agently.approverName";
 
 /** There are no user accounts yet: the approver types their name once and the
  * browser remembers it. Storage can be unavailable (private mode) — then it's
@@ -243,37 +154,3 @@ export function apiErrorMessage(e: unknown): string {
   return raw;
 }
 
-/* ------------------------------- playbooks ------------------------------- */
-
-export interface PlaybookInput {
-  key: string;
-  label: string;
-  required: boolean;
-  type?: "list";
-  help?: string;
-  example?: string;
-}
-
-export interface PlaybookSummary {
-  id: string;
-  name: string;
-  summary: string;
-  trigger: string;
-  schedule: string;
-  publishesTo: string[];
-  inputs: PlaybookInput[];
-  steps: number;
-  approvals: number;
-  logins: { type: string; label: string; connected: boolean }[];
-}
-
-export function fetchPlaybooks(): Promise<PlaybookSummary[]> {
-  return getJSON<PlaybookSummary[]>("/api/playbooks");
-}
-
-export function installPlaybook(id: string, body: { name?: string; inputs: Record<string, string> }): Promise<{ slug: string }> {
-  return getJSON<{ slug: string }>(`/api/playbooks/${encodeURIComponent(id)}/install`, {
-    method: "POST",
-    body: JSON.stringify(body),
-  });
-}

@@ -30,7 +30,7 @@ import {
   rememberedName,
   type ApprovalHistory,
   type HistoryEvent,
-} from "@/lib/marketing";
+} from "@/lib/approvals";
 import { cn, formatCost, timeAgo } from "@/lib/utils";
 
 const LANGFUSE_HOST = process.env.NEXT_PUBLIC_LANGFUSE_HOST ?? "http://localhost:3001";
@@ -219,7 +219,7 @@ export default function ApprovalPage() {
                     <X /> {busy === "rejected" ? "Rejecting…" : "Reject"}
                   </Button>
                   <span className="text-[12px] text-faint">
-                    Approving lets the playbook continue and publish this text. Rejecting skips everything after it.
+                    Approving lets the workflow continue and publish this text. Rejecting skips everything after it.
                   </span>
                 </div>
               </Card>
@@ -230,7 +230,7 @@ export default function ApprovalPage() {
                   : `${h.status === "approved" ? "Approved" : "Rejected"} by ${h.decidedBy ?? "someone"}${
                       h.decidedAt ? ` ${timeAgo(h.decidedAt)}` : ""
                     }${h.decisionNote ? ` — “${h.decisionNote}”` : ""}.`}
-                {h.status === "approved" && !h.signaledAt && " The playbook is picking up the decision…"}
+                {h.status === "approved" && !h.signaledAt && " The workflow is picking up the decision…"}
               </Card>
             )}
 

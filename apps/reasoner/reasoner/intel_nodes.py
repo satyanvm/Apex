@@ -1,5 +1,5 @@
-"""intel.* node handlers: snapshot pages, diff them, watch competitors, and
-record signals (docs/phase-2-plan.md step 2).
+"""intel.* node handlers: snapshot pages, diff them, and
+record signals.
 
 Rows land in page_snapshots / signals (migration 0015) scoped to the run's
 workspace, with run_id set — that is what lets an approval later trace a
@@ -8,14 +8,10 @@ draft back to the change that caused it.
   intel.snapshotPage      fetch one page; store it if it's a new version
   intel.diffPage          compare a snapshot with the version before it;
                           record a page_change signal when it changed
-  intel.watchCompetitors  snapshot + diff every registered page of the chosen
-                          competitors (the usual first node of a playbook)
   intel.recordSignal      turn news / RSS / Reddit / HN items into signals
 
 A fetch failure fails the node with its reason (robots.txt, HTTP status,
-Browserbase). watchCompetitors reports per-page failures in its output and
-only fails when every page failed, so one dead careers page doesn't hide a
-pricing change.
+Browserbase).
 """
 from __future__ import annotations
 
@@ -190,62 +186,6 @@ async def _diff(ctx: NodeContext) -> NodeResult:
     out = await diff_snapshot(ctx, ws, snapshot_id,
                               record_signal=(_cfg(ctx, "recordSignal") or "true").lower() != "false")
     return NodeResult(output=out, summary=f"{out['url']}: {out['summary']}")
-
-
-@handles("intel.watchCompetitors")
-async def _watch(ctx: NodeContext) -> NodeResult:
-    ws = await db.run_workspace_id(ctx.run_id)
-    registered = await db.list_competitors(ws)
-    if not registered:
-        raise RuntimeError("no competitors registered; add them on the Competitors page first")
-    refs = _list_cfg(ctx, "competitors")
-    chosen = [_find_competitor(registered, r) for r in refs] if refs else registered
-    kinds = {k.lower() for k in _list_cfg(ctx, "pageKinds")}
-    ignore = _ignore_patterns(ctx)
-
-    changes: list[dict[str, Any]] = []
-    failed: list[dict[str, Any]] = []
-    checked = baselines = 0
-    for comp in chosen:
-        pages = comp["pages"] if isinstance(comp["pages"], list) else json.loads(comp["pages"] or "[]")
-        for page in pages:
-            kind, url = str(page.get("kind") or "other"), str(page.get("url") or "")
-            if not url or (kinds and kind not in kinds):
-                continue
-            checked += 1
-            try:
-                snap = await snapshot_page(ctx, ws, url, competitor_id=comp["id"], page_kind=kind,
-                                           render_mode=str(page.get("render") or "http"), ignore=ignore)
-                d = await diff_snapshot(ctx, ws, snap["snapshotId"], record_signal=True,
-                                        competitor_name=comp["name"])
-            except Exception as exc:  # noqa: BLE001 - reported per page, below
-                failed.append({"competitor": comp["name"], "pageKind": kind, "url": url, "error": str(exc)})
-                await db.append_log(ctx.run_id, "warn", "system", ctx.node["key"],
-                                    f"Could not check {comp['name']} {kind} ({url}): {exc}")
-                continue
-            if d["first"]:
-                baselines += 1
-            if d["changed"]:
-                changes.append({"competitor": comp["name"], "competitorId": comp["id"], **d})
-
-    if checked == 0:
-        raise RuntimeError("the chosen competitors have no pages"
-                           + (f" of kind {', '.join(sorted(kinds))}" if kinds else ""))
-    if len(failed) == checked:
-        raise RuntimeError("every page failed: " + "; ".join(f"{f['url']}: {f['error']}" for f in failed))
-
-    lines = [f"## {c['competitor']} — {c['pageKind'] or 'page'} ({c['url']})\n{c['summary']}\n"
-             + "".join(f"+ {a}\n" for a in c["added"][:40]) + "".join(f"- {r}\n" for r in c["removed"][:40])
-             for c in changes]
-    digest = "\n".join(lines) if lines else "No competitor page changed since the last check."
-    summary = (f"{len(changes)} change(s) across {checked} page(s)"
-               + (f", {baselines} baseline(s)" if baselines else "")
-               + (f", {len(failed)} failed" if failed else ""))
-    return NodeResult(
-        output={"changed": bool(changes), "changes": changes, "checked": checked, "baselines": baselines,
-                "failed": failed, "text": digest, "signalIds": [c["signalId"] for c in changes if c["signalId"]]},
-        summary=summary,
-    )
 
 
 @handles("intel.recordSignal")

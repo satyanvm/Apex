@@ -6,8 +6,6 @@ import * as React from "react";
 import {
   LayoutDashboard,
   Inbox,
-  Radar,
-  Megaphone,
   Workflow,
   ListTree,
   Bot,
@@ -18,15 +16,12 @@ import {
   Plus,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { fetchApprovals } from "@/lib/marketing";
+import { fetchApprovals } from "@/lib/approvals";
 
 const NAV = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/inbox", label: "Inbox", icon: Inbox },
-  // "Playbooks" is the UI name for workflows; routes and the API keep /workflows.
-  { href: "/workflows", label: "Playbooks", icon: Workflow },
-  { href: "/competitors", label: "Competitors", icon: Radar },
-  { href: "/brand", label: "Brand", icon: Megaphone },
+  { href: "/workflows", label: "Workflows", icon: Workflow },
   { href: "/runs", label: "Runs", icon: ListTree },
   { href: "/agents", label: "Agents", icon: Bot },
   { href: "/browser", label: "Browser Sessions", icon: Globe },
@@ -47,24 +42,24 @@ export function Sidebar() {
           </span>
           <span className="min-w-0 flex-1">
             <span className="block truncate text-[13px] font-semibold leading-tight text-fg">
-              Agently
+              Workflow Apex
             </span>
             <span className="block truncate text-[11px] leading-tight text-faint">
-              Signals → approved actions
+              Prompt → durable workflows
             </span>
           </span>
           <ChevronsUpDown className="size-3.5 text-faint group-hover:text-muted" />
         </button>
       </div>
 
-      {/* New playbook */}
+      {/* New workflow */}
       <div className="px-3 py-3">
         <Link
           href="/workflows?new=1"
           className="flex h-9 w-full items-center justify-center gap-2 rounded-lg bg-accent text-[13px] font-medium text-accent-fg transition-colors hover:bg-accent-soft"
         >
           <Plus className="size-4" />
-          New playbook
+          New workflow
         </Link>
       </div>
 

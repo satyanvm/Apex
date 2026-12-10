@@ -314,6 +314,34 @@ class LoopFanOutTest(unittest.TestCase):
         self.assertEqual(self.echoed, [])
         self.assertEqual(self.fake.agents["ra_echo"]["status"], plan._SKIPPED_STATUS)
 
+    def test_items_from_json_text(self):
+        # An LLM reply in a code fence and a raw HTTP body are both text; the
+        # loop must decode them, not treat them as zero items.
+        graph = [
+            {"key": "t", "type": "trigger.manual", "config": {}},
+            {"key": "l", "type": "logic.loop", "dependsOn": ["t"],
+             "config": {"items": "input.ids"}},
+            {"key": "echo", "type": "test.echo", "dependsOn": ["l"], "config": {}},
+        ]
+        out = asyncio.run(engine.execute_graph(
+            "run_1", graph, {"ids": '```json\n[{"name": "a"}, {"name": "b"}]\n```'}))
+        self.assertTrue(out["done"], out)
+        self.assertEqual(self.echoed, ["a#0", "b#1"])
+
+    def test_non_list_items_fail(self):
+        ctx = ctx_for({"key": "l", "config": {"items": "input.ids"}},
+                      run_input={"ids": "no ids today"})
+        with self.assertRaisesRegex(ValueError, "not a list"):
+            asyncio.run(nodes._loop(ctx))
+
+
+class JsonRefTest(unittest.TestCase):
+    def test_ref_descends_into_json_body(self):
+        ctx = ctx_for({"key": "f", "config": {}},
+                      upstream={"story": {"status": 200, "body": '{"score": 250}'}})
+        self.assertEqual(nodes._resolve_ref("outputs.story.body.score", ctx), 250)
+        self.assertTrue(nodes._eval_condition("outputs.story.body.score > 100", ctx))
+
 
 class RenderConfigTest(unittest.TestCase):
     """Integration config values are templates too; they must be resolved before

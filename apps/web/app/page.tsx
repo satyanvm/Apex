@@ -314,7 +314,7 @@ function Problem() {
             </div>
             <div className="space-y-2 font-mono text-[12px]">
               <div className="text-faint">$ python run_agents.py</div>
-              <div className="text-muted">[agent] researching competitors…</div>
+              <div className="text-muted">[agent] reading new support tickets…</div>
               <div className="text-muted">[agent] browsing acme.dev…</div>
               <div className="text-danger">✗ Terminated (SIGHUP) — session closed</div>
               <div className="text-ghost">work lost · no logs · no artifacts</div>

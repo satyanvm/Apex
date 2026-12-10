@@ -52,16 +52,16 @@ export default function WorkflowsPage() {
   return (
     <>
       <TopBar
-        crumbs={[{ label: "Playbooks" }]}
+        crumbs={[{ label: "Workflows" }]}
         actions={
           <Button variant="primary" size="sm" onClick={() => setCreateOpen(true)}>
-            <Plus className="size-4" /> New playbook
+            <Plus className="size-4" /> New workflow
           </Button>
         }
       />
       <PageContainer>
         <PageTitle
-          title="Playbooks"
+          title="Workflows"
           subtitle="What to watch, what to draft and who approves it, described in plain English. Run them on demand, on a schedule or from an event."
         />
 

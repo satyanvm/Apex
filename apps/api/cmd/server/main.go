@@ -52,10 +52,10 @@ func main() {
 	// will fail. Refuse to start instead, and name the thing that is wrong —
 	// finding out at boot is cheap, finding out from a user's failed workflow
 	// is not.
+	// These are the errors which can surface as the compiler has no deterministic floor, so, check them initially itself
 	for _, check := range []func() error{
 		services.RequirePlannerKeys,
 		services.RequireNodeCatalog,
-		services.RequirePublishingList,
 		services.RequirePiecesIndex,
 		services.RequirePieceEmbeddings,
 	} {

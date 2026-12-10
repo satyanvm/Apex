@@ -1,4 +1,4 @@
-"""Tests for competitor watching: page normalization, diffing, fetching
+"""Tests for page monitoring: page normalization, diffing, fetching
 (against a local HTTP server, no internet), and the intel.* nodes end to end
 against a real Postgres test database when AGENTLY_TEST_DATABASE_URL is set.
 """
@@ -191,64 +191,6 @@ class IntelNodesPostgresTest(unittest.TestCase):
             "insert into competitors (id, workspace_id, name, pages) values (%s, %s, 'Acme', %s::jsonb)",
             (db.gen_id("cmp"), self.ws, pages),
         )
-
-    def watch(self, run_id: str, **cfg) -> nodes.NodeResult:
-        ctx = NodeContext(run_id=run_id, agent_id="ra_x", upstream={}, run_input={},
-                          node={"key": "watch", "type": "intel.watchCompetitors", "config": cfg})
-        return asyncio.run(nodes.handler_for("intel.watchCompetitors")(ctx))
-
-    def test_watch_lifecycle(self):
-        first = self.watch(self.runs[0])
-        self.assertFalse(first.output["changed"])
-        self.assertEqual(first.output["checked"], 3)
-        self.assertEqual(first.output["baselines"], 2)
-        # The dead blog page is reported, not hidden, and doesn't fail the node.
-        self.assertEqual([f["pageKind"] for f in first.output["failed"]], ["blog"])
-        self.assertIn("returned 404", first.output["failed"][0]["error"])
-
-        again = self.watch(self.runs[1])
-        self.assertFalse(again.output["changed"])
-        self.assertEqual(again.output["baselines"], 0)
-        rows = asyncio.run(self._sql("select count(*) from page_snapshots where workspace_id = %s", (self.ws,)))
-        self.assertEqual(rows[0][0], 2, "an unchanged page must not store a new version")
-
-        self.site.pages["/pricing"] = (200, "text/html", PRICING_V2)
-        changed = self.watch(self.runs[2])
-        self.assertTrue(changed.output["changed"])
-        [change] = changed.output["changes"]
-        self.assertEqual(change["competitor"], "Acme")
-        self.assertEqual(change["pageKind"], "pricing")
-        self.assertEqual(change["removed"], ["$10 / month"])
-        self.assertIn("+ $12 / month", changed.output["text"])
-        self.assertTrue(change["signalId"].startswith("sig_"))
-        sig = asyncio.run(self._sql(
-            "select source, title, run_id, snapshot_id, previous_snapshot_id from signals where id = %s",
-            (change["signalId"],)))[0]
-        self.assertEqual(sig[0], "page_change")
-        self.assertEqual(sig[1], "Acme pricing page changed")
-        self.assertEqual(sig[2], self.runs[2])
-        self.assertEqual(sig[3], change["snapshotId"])
-        self.assertEqual(sig[4], change["previousSnapshotId"])
-
-        # Next run: the change was already reported, so it's not reported again.
-        after = self.watch(self.runs[3], pageKinds="pricing")
-        self.assertFalse(after.output["changed"])
-        self.assertEqual(after.output["checked"], 1)
-
-    def test_page_kinds_as_a_list_or_a_string(self):
-        # The planner writes JSON lists; the builder field holds "a, b".
-        as_list = self.watch(self.runs[0], pageKinds=["pricing"], competitors=["Acme"])
-        self.assertEqual(as_list.output["checked"], 1)
-        as_text = self.watch(self.runs[1], pageKinds="pricing, careers")
-        self.assertEqual(as_text.output["checked"], 2)
-
-    def test_no_competitors_or_all_failed_raise(self):
-        asyncio.run(self._sql("update competitors set pages = %s::jsonb where workspace_id = %s",
-                              (f'[{{"kind": "blog", "url": "{self.site.base}/gone"}}]', self.ws)))
-        with self.assertRaisesRegex(RuntimeError, "every page failed"):
-            self.watch(self.runs[0])
-        with self.assertRaisesRegex(ValueError, "no competitor named 'Globex'"):
-            self.watch(self.runs[0], competitors="Globex")
 
     def test_snapshot_then_diff_nodes(self):
         url = self.site.base + "/pricing"

@@ -199,7 +199,7 @@ func (s *WorkflowService) Create(input validate.CreateWorkflowInput) (domain.Wor
 	return s.ToSummary(wf), nil
 }
 
-// CreateFromGraph saves a workflow from a ready graph (a playbook template):
+// CreateFromGraph saves a workflow from a ready graph (an imported or templated one):
 // no compile, version 1 is the graph as given. The caller validates it.
 func (s *WorkflowService) CreateFromGraph(name, description string, trigger domain.TriggerType, schedule *string,
 	nodes []domain.GraphNode, defaultInput map[string]any, tags []string) (domain.WorkflowSummary, error) {
@@ -225,7 +225,7 @@ func (s *WorkflowService) CreateFromGraph(name, description string, trigger doma
 	s.deps.Repos.Workflows.Insert(wf)
 	versionID := domain.NewWorkflowVersionId()
 	s.deps.Repos.Versions.Insert(domain.WorkflowVersion{
-		ID: versionID, WorkflowID: wfID, Version: 1, Note: "Installed from a playbook",
+		ID: versionID, WorkflowID: wfID, Version: 1, Note: "Created from a graph",
 		CreatedBy: ownerID, CreatedAt: now, Nodes: layoutGraph(withScheduleOnTrigger(nodes, schedule)),
 	})
 	agentCount := len(nodes)
@@ -274,11 +274,6 @@ func (s *WorkflowService) SaveGraph(slug string, nodes []domain.GraphNode) (doma
 	wf, ok := s.deps.Repos.Workflows.GetBySlug(slug)
 	if !ok {
 		return domain.WorkflowSummary{}, domain.NotFound("workflow")
-	}
-	// Nothing publishes without approval (publishing.go): a builder graph
-	// with an unguarded publishing node is not saved.
-	if errs := publishingErrors(nodes); len(errs) > 0 {
-		return domain.WorkflowSummary{}, domain.BadRequest(joinErrors(errs))
 	}
 	// The trigger node decides whether and when the scheduler runs this
 	// workflow (schedule.go graphSchedule). Checked before anything is saved.

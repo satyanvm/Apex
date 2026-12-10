@@ -303,16 +303,16 @@ func TestRankPieceClusters_MaxRollupAndOrder(t *testing.T) {
 
 	query := []float32{1, 0}
 	keys := []string{"pieces.twilio", "pieces.google-sheets"}
-	got := rankPieceClusters(cat, emb, query, keys, 10)
+	got, _ := rankPieceClusters(cat, emb, query, keys, 10)
 	if len(got) != 2 || got[0] != "pieces.twilio" || got[1] != "pieces.google-sheets" {
 		t.Fatalf("ranked = %v, want twilio first (max roll-up)", got)
 	}
 
 	// topN truncation and the allowed-set filter.
-	if got := rankPieceClusters(cat, emb, query, keys, 1); len(got) != 1 || got[0] != "pieces.twilio" {
+	if got, _ := rankPieceClusters(cat, emb, query, keys, 1); len(got) != 1 || got[0] != "pieces.twilio" {
 		t.Fatalf("topN=1: %v", got)
 	}
-	if got := rankPieceClusters(cat, emb, query, []string{"pieces.google-sheets"}, 10); len(got) != 1 || got[0] != "pieces.google-sheets" {
+	if got, _ := rankPieceClusters(cat, emb, query, []string{"pieces.google-sheets"}, 10); len(got) != 1 || got[0] != "pieces.google-sheets" {
 		t.Fatalf("allowed filter: %v", got)
 	}
 }
@@ -337,16 +337,20 @@ func TestRankPieceClusters_TieInclusiveCutAndUnscoredKept(t *testing.T) {
 
 	query := []float32{1, 0}
 	// Ask for 1: both tied clusters must survive the cut ("take the full 102").
-	got := rankPieceClusters(cat, emb, query, []string{"pieces.twilio", "pieces.google-sheets"}, 1)
+	got, _ := rankPieceClusters(cat, emb, query, []string{"pieces.twilio", "pieces.google-sheets"}, 1)
 	if len(got) != 2 {
 		t.Fatalf("tie at the cut must keep both, got %v", got)
 	}
 
-	// A cluster with no vectors in the sidecar cannot be judged — it must stay
-	// visible to the router (appended after the ranked ones), not vanish.
-	got = rankPieceClusters(cat, emb, query, []string{"pieces.twilio", "communication"}, 10)
-	if len(got) != 2 || got[len(got)-1] != "communication" {
-		t.Fatalf("unscored cluster must be appended, got %v", got)
+	// A cluster with no vectors in the sidecar cannot be judged. It must be
+	// reported as unscored, NOT slipped into the ranked list: hand-written
+	// clusters used to ride along this way and reach the router on every prompt.
+	got, unscored := rankPieceClusters(cat, emb, query, []string{"pieces.twilio", "communication"}, 10)
+	if len(got) != 1 || got[0] != "pieces.twilio" {
+		t.Fatalf("unscored cluster leaked into the ranking: %v", got)
+	}
+	if len(unscored) != 1 || unscored[0] != "communication" {
+		t.Fatalf("unscored = %v, want [communication]", unscored)
 	}
 }
 

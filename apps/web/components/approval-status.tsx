@@ -1,5 +1,5 @@
 import { Badge } from "@/components/ui/badge";
-import type { ApprovalStatus } from "@/lib/marketing";
+import type { ApprovalStatus } from "@/lib/approvals";
 
 const META: Record<ApprovalStatus, { label: string; variant: "warn" | "success" | "danger" | "neutral" }> = {
   pending: { label: "Waiting", variant: "warn" },

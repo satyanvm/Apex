@@ -23,7 +23,6 @@ import {
   Megaphone,
   CalendarCheck,
   FlaskConical,
-  Radar,
   Camera,
   GitCompare,
   Flag,
@@ -115,16 +114,7 @@ export const NODE_CATALOG: NodeSpec[] = [
     toneBg: "bg-accent-bg",
   },
 
-  // ── Market intelligence (apps/reasoner/reasoner/intel_nodes.py) ─────────
-  {
-    id: "intel.watchCompetitors",
-    label: "Watch competitors",
-    description: "Check every registered competitor page and report what changed.",
-    kind: "tool",
-    icon: Radar,
-    tone: "text-success",
-    toneBg: "bg-success-bg",
-  },
+  // ── Page monitoring (apps/reasoner/reasoner/intel_nodes.py) ─────────
   {
     id: "intel.snapshotPage",
     label: "Snapshot page",
@@ -391,7 +381,6 @@ export const NODE_FIELDS: Record<string, NodeField[]> = {
     { key: "prompt", label: "Prompt", control: "textarea", placeholder: "Use {{input.topic}} and upstream outputs…" },
     { key: "model", label: "Model", control: "select", options: ["ollama/qwen3:8b", "gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-3.1-flash-lite"] },
     { key: "responseFormat", label: "Response format", control: "select", options: ["text", "json"], help: "json: the reply is parsed into outputs.<key>.data for branches and loops." },
-    { key: "brand", label: "Use brand context", control: "select", options: ["false", "true"], help: "On for drafting steps: adds the Brand page (voice, product facts, positioning, claims to avoid) to the system prompt. Fails if the Brand page is empty." },
   ],
   "agent.chat": [
     { key: "system", label: "System prompt", control: "textarea" },
@@ -401,14 +390,8 @@ export const NODE_FIELDS: Record<string, NodeField[]> = {
   "tool.browser": [
     { key: "urls", label: "URLs (one per line)", control: "textarea", placeholder: "https://example.com" },
   ],
-  "intel.watchCompetitors": [
-    { key: "competitors", label: "Competitors (blank = all)", control: "text", placeholder: "Acme, Globex" },
-    { key: "pageKinds", label: "Page kinds (blank = all)", control: "text", placeholder: "pricing, changelog" },
-    { key: "ignore", label: "Ignore lines matching (one regex per line)", control: "textarea", help: "Timestamps, \"x minutes ago\" and copyright years are already ignored." },
-  ],
   "intel.snapshotPage": [
-    { key: "url", label: "URL", control: "text", placeholder: "https://competitor.com/pricing" },
-    { key: "competitor", label: "Competitor (optional)", control: "text" },
+    { key: "url", label: "URL", control: "text", placeholder: "https://example.com/pricing" },
     { key: "pageKind", label: "Page kind", control: "select", options: ["pricing", "changelog", "blog", "careers", "other"] },
     { key: "render", label: "Fetch with", control: "select", options: ["http", "browser"], help: "browser = Browserbase, for pages that only render with JavaScript." },
     { key: "ignore", label: "Ignore lines matching (one regex per line)", control: "textarea", help: "Timestamps, \"x minutes ago\" and copyright years are already ignored." },
@@ -427,7 +410,6 @@ export const NODE_FIELDS: Record<string, NodeField[]> = {
     { key: "title", label: "Title (single signal)", control: "text" },
     { key: "url", label: "URL (single signal)", control: "text" },
     { key: "summary", label: "Summary (single signal)", control: "textarea" },
-    { key: "competitor", label: "Competitor (optional)", control: "text" },
   ],
   "tool.http": [
     { key: "method", label: "Method", control: "select", options: ["GET", "POST", "PUT", "PATCH", "DELETE"] },

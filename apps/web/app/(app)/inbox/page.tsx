@@ -8,7 +8,7 @@ import { PageContainer, PageTitle } from "@/components/shell/page";
 import { Card } from "@/components/ui/card";
 import { Segmented } from "@/components/ui/segmented";
 import { ApprovalStatusBadge } from "@/components/approval-status";
-import { fetchApprovals, type ApprovalListItem, type ApprovalStatus } from "@/lib/marketing";
+import { fetchApprovals, type ApprovalListItem, type ApprovalStatus } from "@/lib/approvals";
 import { timeAgo } from "@/lib/utils";
 
 type Filter = "pending" | "decided" | "all";
@@ -49,7 +49,7 @@ export default function InboxPage() {
           subtitle={
             pending.length > 0
               ? `${pending.length} draft${pending.length === 1 ? "" : "s"} waiting for a decision. Nothing is published until someone approves it.`
-              : "Nothing is waiting for you. Drafts appear here when a playbook needs a decision."
+              : "Nothing is waiting for you. Drafts appear here when a workflow needs a decision."
           }
         />
 

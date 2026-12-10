@@ -306,46 +306,9 @@ def parse_json_reply(text: str) -> Any:
     return value
 
 
-def wants_brand(ctx: NodeContext) -> bool:
-    """config.brand: true (bool or the string the builder stores)."""
-    val = ctx.node.get("config", {}).get("brand")
-    return val is True or str(val).strip().lower() in ("true", "1", "yes")
-
-
-_BRAND_SECTIONS = (
-    ("voice", "Voice — write in this tone"),
-    ("product_facts", "Product facts — the only product claims you may make"),
-    ("positioning", "Positioning — who we are for and why we win"),
-    ("avoid_claims", "Never say — claims to avoid"),
-)
-
-
-def brand_block(brand: dict[str, Any]) -> str:
-    """The system-prompt section a brand-aware drafting node gets."""
-    parts = [f"### {label}\n{str(brand.get(key) or '').strip()}"
-             for key, label in _BRAND_SECTIONS if str(brand.get(key) or "").strip()]
-    return ("## Brand context (from the workspace's Brand page — follow it strictly; "
-            "if the task conflicts with it, follow the brand context)\n\n" + "\n\n".join(parts))
-
-
-async def _brand_for(ctx: NodeContext) -> dict[str, Any]:
-    """Load the brand context or fail: a node marked brand-aware never
-    silently drafts without it."""
-    ws = await db.run_workspace_id(ctx.run_id)
-    brand = await db.brand_context(ws)
-    if not brand or not any(str(brand.get(k) or "").strip() for k, _ in _BRAND_SECTIONS):
-        raise RuntimeError("this step uses brand context (brand: true), but the Brand page is empty; "
-                           "fill in at least the voice, or turn brand off for this step")
-    return brand
-
-
 @handles("agent.llm", "agent.chat")
 async def _agent(ctx: NodeContext) -> NodeResult:
     system = render(_cfg(ctx, "system") or "You are a helpful agent.", ctx)
-    brand: dict[str, Any] | None = None
-    if wants_brand(ctx):
-        brand = await _brand_for(ctx)
-        system = f"{system}\n\n{brand_block(brand)}"
     prompt = render(_cfg(ctx, "prompt"), ctx)
     if not prompt.strip():
         # No explicit prompt: fall back to the run topic + upstream text so the
@@ -372,13 +335,6 @@ async def _agent(ctx: NodeContext) -> NodeResult:
         # letting a branch quietly compare against nothing. Parsed from the raw
         # reply: unescaping &#34; first could break a JSON string.
         output["data"] = parse_json_reply(out.text)
-    if brand is not None:
-        # Which version of the brand context shaped this draft (traceability).
-        saved = brand.get("updated_at")
-        output["brandContextUpdatedAt"] = saved.isoformat() if hasattr(saved, "isoformat") else str(saved or "")
-        await db.append_log(ctx.run_id, "info", "system", ctx.node["key"],
-                            f"Drafted with brand context saved {output['brandContextUpdatedAt']}"
-                            + (f" by {brand['updated_by']}" if brand.get("updated_by") else ""))
     return NodeResult(
         output=output,
         summary=_clip(text),
@@ -498,8 +454,9 @@ async def _loop(ctx: NodeContext) -> NodeResult:
     workflow-side.
     """
     expr = _cfg(ctx, "items")
-    items = _resolve_ref(expr, ctx)
-    items = items if isinstance(items, list) else []
+    items = _as_json(_resolve_ref(expr, ctx))
+    if not isinstance(items, list):
+        raise ValueError(f"loop items `{expr}` is {type(items).__name__}, not a list")
     count = len(items)
     await db.append_log(
         ctx.run_id, "info", "system", ctx.node["key"],
@@ -821,6 +778,24 @@ async def _unsupported(ctx: NodeContext) -> NodeResult:
 
 # ─────────────────────────── helpers ───────────────────────────
 
+_FENCE = re.compile(r"^\s*```[\w-]*\s*\n?(.*?)\n?\s*```\s*$", re.S)
+
+
+def _as_json(val: Any) -> Any:
+    """Decode a JSON object/array held as text (an HTTP body, an LLM reply in a
+    code fence); anything else comes back unchanged."""
+    if not isinstance(val, str):
+        return val
+    m = _FENCE.match(val)
+    s = (m.group(1) if m else val).strip()
+    if not s.startswith(("[", "{")):
+        return val
+    try:
+        return json.loads(s)
+    except ValueError:
+        return val
+
+
 def _parse_json_obj(s: str) -> dict[str, Any]:
     if not s.strip():
         return {}
@@ -835,7 +810,18 @@ def _resolve_ref(expr: str, ctx: NodeContext) -> Any:
     """Resolve a dotted reference like `outputs.fetch.items` to a value."""
     if not expr:
         return None
-    return walk_path({"input": ctx.run_input, "outputs": ctx.upstream}, expr, "reference")
+    # Decode JSON held as text at each step (an HTTP body, a fenced LLM reply),
+    # so `outputs.fetch.body.items` reaches into the body; lists index by number.
+    cur: Any = {"input": ctx.run_input, "outputs": ctx.upstream}
+    for part in expr.strip().split("."):
+        cur = _as_json(cur)
+        if isinstance(cur, dict) and part in cur:
+            cur = cur[part]
+        elif isinstance(cur, list) and part.isdigit() and int(part) < len(cur):
+            cur = cur[int(part)]
+        else:
+            raise ValueError(f"reference not found: {expr}")
+    return cur
 
 
 # A deliberately tiny comparison evaluator — NOT a general expression engine.

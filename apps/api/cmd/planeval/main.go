@@ -84,13 +84,12 @@ var goldens = []golden{
 	{"record form submissions in a spreadsheet and let the team know on slack",
 		[][]string{{"google-sheets", "microsoft-excel-365"}, {"slack"}}},
 
-	// Marketing playbooks (the signal → draft → approve → publish loop): do the
-	// publishing destinations surface?
-	{"when a competitor changes pricing, draft a linkedin post and publish it after approval",
+	// Drafts that go out after a person approves them: does the destination surface?
+	{"when our pricing page changes, draft a linkedin post and publish it after approval",
 		[][]string{{"linkedin"}}},
-	{"when a competitor ships a feature, draft a blog post into a google doc for review",
+	{"when we ship a feature, draft a blog post into a google doc for review",
 		[][]string{{"google-docs", "notion"}}},
-	{"save a gmail draft to at-risk customers when a competitor raises prices",
+	{"save a gmail draft to customers whose invoice is overdue",
 		[][]string{{"gmail"}}},
 	{"schedule a tweet about our launch for tomorrow morning",
 		[][]string{{"twitter", "typefully", "buffer", "hootsuite"}}},
@@ -107,8 +106,6 @@ func main() {
 	verbose := flag.Bool("v", false, "print every missed group")
 	pause := flag.Duration("pause", 0, "wait between prompts (rate-limit hygiene, e.g. -pause 10s)")
 	retries := flag.Int("retries", 0, "re-attempt a prompt when the router got rate-limited (waits -pause between tries)")
-	graphs := flag.Bool("graphs", false, "instead of recall, compile the marketing playbook prompts end to end and check the graphs' structure (graphs.go)")
-	only := flag.Int("only", 0, "with -graphs: run just this golden (1-based)")
 	flag.Parse()
 	// The repo's .env, from wherever this runs; real environment variables
 	// win. One file per call: Load stops at the first file that's missing.
@@ -116,9 +113,6 @@ func main() {
 		_ = godotenv.Load(f)
 	}
 	ctx := context.Background()
-	if *graphs {
-		os.Exit(runGraphEval(ctx, *pause, *only, *verbose))
-	}
 
 	type tally struct{ hit, total, prompts int }
 	stats := map[string]*tally{}

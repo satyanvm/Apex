@@ -7,7 +7,6 @@ import { Dialog, DialogHeader } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { fetchPreflight, launchRun, type RunPreflight } from "@/lib/api";
-import { fetchPlaybooks, type PlaybookInput } from "@/lib/marketing";
 import { ConnectAccounts } from "@/components/connect-accounts";
 import type { Workflow } from "@/lib/types";
 
@@ -18,32 +17,25 @@ const humanize = (key: string) => {
   return words.charAt(0).toUpperCase() + words.slice(1);
 };
 
-/** The run's editable inputs: the workflow's stored default input (text and
- *  lists only), labelled from the playbook template when it came from one. */
-function fieldsFor(defaults: Record<string, unknown>, labels: Map<string, PlaybookInput>): Field[] {
+/** The run's editable inputs: the workflow's stored default input (text and lists only). */
+function fieldsFor(defaults: Record<string, unknown>): Field[] {
   const out: Field[] = [];
   for (const [key, value] of Object.entries(defaults)) {
     const list = Array.isArray(value);
     if (!list && typeof value !== "string") continue;
     if (list && !(value as unknown[]).every((v) => typeof v === "string")) continue;
-    const def = labels.get(key);
     out.push({
       key,
-      label: def?.label ?? humanize(key),
-      help: def?.help,
+      label: humanize(key),
       list,
       initial: list ? (value as string[]).join(", ") : (value as string),
     });
   }
-  // The template's order when there is one; keys it doesn't know go last.
-  const order = [...labels.keys()];
-  const rank = (k: string) => (order.indexOf(k) + order.length + 1) % (order.length + 1);
-  return out.sort((a, b) => rank(a.key) - rank(b.key));
+  return out;
 }
 
 /**
- * Launch dialog: pre-fills the workflow's stored default input (the plan, or a
- * playbook's install values), lets you tweak them for this one run, then
+ * Launch dialog: pre-fills the workflow's stored default input, lets you tweak them for this one run, then
  * launches and navigates to the live run page. Only changed values are sent;
  * per-run values override the workflow defaults server-side.
  */
@@ -58,30 +50,20 @@ export function RunWorkflowDialog({
 }) {
   const router = useRouter();
   const defaults = (workflow.defaultInput ?? {}) as Record<string, unknown>;
-  const playbookId = workflow.tags?.[0] === "playbook" ? workflow.tags[1] : undefined;
-  const [labels, setLabels] = React.useState<Map<string, PlaybookInput>>(new Map());
   const [values, setValues] = React.useState<Record<string, string>>({});
   const [launching, setLaunching] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   // null while loading or when the check itself failed (launch then decides).
   const [preflight, setPreflight] = React.useState<RunPreflight | null>(null);
-  const fields = fieldsFor(defaults, labels);
+  const fields = fieldsFor(defaults);
 
   React.useEffect(() => {
     if (!open) return;
-    setValues(Object.fromEntries(fieldsFor(defaults, new Map()).map((f) => [f.key, f.initial])));
+    setValues(Object.fromEntries(fieldsFor(defaults).map((f) => [f.key, f.initial])));
     setError(null);
     setLaunching(false);
     setPreflight(null);
     fetchPreflight(workflow.slug).then(setPreflight).catch(() => setPreflight(null));
-    if (playbookId) {
-      fetchPlaybooks()
-        .then((all) => {
-          const pb = all.find((p) => p.id === playbookId);
-          if (pb) setLabels(new Map(pb.inputs.map((i) => [i.key, i])));
-        })
-        .catch(() => {}); // labels fall back to the input keys
-    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
@@ -115,7 +97,7 @@ export function RunWorkflowDialog({
       />
       <div className="space-y-3 px-5 py-4">
         {fields.length === 0 && (
-          <p className="text-[12px] text-muted">This playbook takes no inputs.</p>
+          <p className="text-[12px] text-muted">This workflow takes no inputs.</p>
         )}
         {fields.map((f) => (
           <FieldRow key={f.key} label={f.label} help={f.help}>

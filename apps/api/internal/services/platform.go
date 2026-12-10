@@ -32,7 +32,6 @@ type Platform struct {
 	OAuth         *OAuthService
 	Intel         *IntelService
 	Approvals     *ApprovalService
-	Playbooks     *PlaybookService
 }
 
 // Options configure platform construction. Tests may provide in-memory
@@ -119,6 +118,5 @@ func NewPlatform(opts Options) *Platform {
 		OAuth:         NewOAuthService(deps, credentials, &http.Client{Timeout: 20 * time.Second}),
 		Intel:         intel,
 		Approvals:     NewApprovalService(deps, intel),
-		Playbooks:     NewPlaybookService(deps, workflows),
 	}
 }
