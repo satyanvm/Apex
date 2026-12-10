@@ -2,10 +2,7 @@ package services
 
 import (
 	"reflect"
-	"strings"
 	"testing"
-
-	"github.com/agently/api/internal/domain"
 )
 
 func TestNamedDestinations(t *testing.T) {
@@ -54,20 +51,5 @@ func TestPromptNamesServiceUsesNamedDestinations(t *testing.T) {
 	}
 	if promptNamesService("summarise the news and email me", tweet, cat) {
 		t.Error("a prompt that doesn't mention X must not keep the twitter step")
-	}
-}
-
-func TestRawHTTPPublishingRejected(t *testing.T) {
-	base := []domain.GraphNode{{Key: "t", Type: "trigger.manual"},
-		{Key: "ok", Type: "human.approval", DependsOn: []string{"t"}, Config: map[string]any{"draft": "x"}}}
-	post := append(base, domain.GraphNode{Key: "publish", Type: "tool.http", DependsOn: []string{"ok"},
-		Config: map[string]any{"method": "POST", "url": "https://api.x.com/2/tweets"}})
-	if errs := strings.Join(publishingErrors(post), "; "); !strings.Contains(errs, "publishes through a raw API call") {
-		t.Fatalf("raw POST to X should be rejected even after an approval, got %q", errs)
-	}
-	read := append(base, domain.GraphNode{Key: "read", Type: "tool.http", DependsOn: []string{"ok"},
-		Config: map[string]any{"method": "GET", "url": "https://api.linkedin.com/v2/me"}})
-	if errs := publishingErrors(read); len(errs) > 0 {
-		t.Fatalf("a GET is a read, not a publish: %v", errs)
 	}
 }

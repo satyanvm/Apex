@@ -120,6 +120,9 @@ export function decideApproval(
 /** There are no user accounts yet: the approver types their name once and the
  * browser remembers it. Storage can be unavailable (private mode) — then it's
  * simply not remembered. */
+/** The approver name the Inbox remembers between visits. */
+const NAME_KEY = "agently.approverName";
+
 export function rememberedName(): string {
   try {
     return localStorage.getItem(NAME_KEY) ?? "";

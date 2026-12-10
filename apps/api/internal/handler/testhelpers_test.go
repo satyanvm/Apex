@@ -5,10 +5,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 
-	"github.com/agently/api/internal/domain"
 	"github.com/agently/api/internal/services"
 )
 
@@ -43,4 +41,3 @@ func listOf(body any) []any {
 	l, _ := body.([]any)
 	return l
 }
-

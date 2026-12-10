@@ -560,11 +560,6 @@ NODE TYPES AVAILABLE:
 			b.WriteString("\n")
 		}
 	}
-	if pub := PublishingTypes(selected); len(pub) > 0 {
-		b.WriteString("\nTHESE NODES PUBLISH PUBLICLY — each needs a human.approval upstream: ")
-		b.WriteString(strings.Join(pub, ", "))
-		b.WriteString("\n")
-	}
 	return b.String()
 }
 

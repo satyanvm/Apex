@@ -1,154 +1,84 @@
-# Agently
+# Workflow Apex
 
-**Intelligence tools tell you what happened. Agently does something about it.**
-
-Agently does competitor intelligence, marketing intelligence and marketing
-automation as one loop:
-
-```text
-detect a market signal → decide what it means → draft the marketing response
-        → a person approves → publish → record what happened
-```
-
-A competitor changes its pricing page. Agently notices the change and works out
-what it means for you. It then drafts an updated battlecard, a comparison-page
-edit, a note to at-risk customers and a talk track for sales. Each draft waits
-in an approval inbox until someone on the team edits, approves or rejects it.
-Only then does it publish, and the published item links back to the signal that
-caused it.
-
-## Who it is for
-
-B2B software companies with one to five marketers and no budget for enterprise
-intelligence suites. They need to watch competitors and react quickly, but
-can't pay for one tool that monitors and a second that executes.
-
-## How it works
-
-- **Signals we collect ourselves.** Agently doesn't resell a paid intelligence
-  feed. It reads competitor websites (pricing, changelog, blog and careers
-  pages), GDELT news, RSS, Reddit, Hacker News, review sites, and any page
-  reachable over plain HTTP or a real Browserbase browser.
-- **Playbooks in plain English.** Describe what should happen ("when a
-  competitor launches anything AI-related, draft a LinkedIn post in our CEO's
-  voice and send it to Rahul to approve"). The planner compiles it into a typed
-  workflow graph you can inspect and edit. You can also start from a ready-made
-  playbook.
-- **AI drafts, a person approves.** Nothing publishes without human approval.
-  The only exception is a small set of explicitly safe actions, such as pausing
-  scheduled posts during a brand crisis. Drafts use the workspace's brand
-  voice, product facts and claims to avoid, so they don't come out generic.
-- **Integrations.** Drafts publish through 700+ MIT-licensed Activepieces
-  integrations plus hand-written nodes: LinkedIn, X, WordPress, Webflow,
-  HubSpot, Buffer, Slack, Notion, Google Docs, Gmail and more.
-
-## Why durability and traceability matter
-
-A playbook can wait days for an approver. Workers restart, deploys happen and
-laptops sleep in the meantime, and the run has to resume exactly where it
-stopped. Every run is a Temporal workflow with one activity per node, so a
-crashed worker resumes at the node it was on, and a run waiting on a Temporal signal holds
-no worker at all.
-
-Every published item has to answer five questions: which signal caused it,
-which run drafted it, what it cost, who approved it and when it went out.
-Agently records each node's input and output, run logs, per-run model cost, and
-a Langfuse trace of every model call. The approval record ties all of it
-together.
-
-## Status
-
-Built and tested end to end on a local stack:
-- **Signals:** competitors and their pages, page snapshots and diffs, and
-  signals from news, RSS, Reddit and Hacker News.
-- **Approval:** the durable approval step, with Slack and email notifications
-  (tested against a stand-in webhook so far, not real Slack or email).
-- **Web app:** the Inbox (edit, approve, reject, full history), plus the
-  Competitors and Brand pages.
-- **Drafting:** brand-aware drafts.
-- **Scheduling:** weekly and cron schedules.
-- **Approval rule:** no publishing step without an approval before it,
-  enforced when planning, saving and running.
-- **Playbooks:** four ready-made ones (competitor pricing change, competitor
-  feature launch, weekly content plan, and competitor update to campaign
-  brief: the approved update is turned into a campaign brief).
-
-**Not yet tested against real accounts:** publishing to Google Docs, Gmail,
-LinkedIn and X. Every integration loads and its sign-in is ready; see
-`docs/integrations-status.md` for what each needs. `DEMO.md` walks through
-the whole loop. `product.md` has the scope and `docs/product-direction.md`
-the reasoning and competitors.
-
-## Architecture
-
-The API and web app form the control plane. Temporal, the Python reasoner and
-the Node pieces worker form the execution plane.
+Describe a workflow in plain English and get a typed graph you can edit, then run it
+durably. It is built for automation work you deliver to clients: steps that read email
+and documents, call APIs and 700+ integrations, wait for a person to approve a draft,
+retry when something flakes, and alert you when a run fails.
 
 ```text
-Next.js web -> Go API -> Postgres
-                           |
-                    queued runs
-                           v
-               Python reasoner dispatcher
-                           |
-                 Temporal workflow history
-                           |
-               one activity per DAG node
-                  /          |          \
-              Gemini     Browserbase   pieces worker
+"Every morning, read new support emails, draft a reply to each from our docs,
+ and send the drafts to Priya to approve before they go out."
+        |
+        v   compile (route -> map -> reduce, validated, repaired)
+ trigger.schedule -> pieces.gmail.* -> logic.loop -> agent.llm -> human.approval -> pieces.gmail.*
+        |
+        v   run on Temporal: one activity per node, resumes at the exact node after a crash
 ```
 
-- `apps/api`: workflow planner, CRUD, schedules, triggers, logs, credentials, and
-  the web API.
-- `apps/reasoner`: the only run executor. It walks DAGs in deterministic Temporal
-  workflow code and persists each node result as an activity checkpoint.
-- `apps/pieces-worker`: executes `pieces.*` actions/triggers and stores durable
-  trigger state.
-- `apps/web`: live UI backed only by API data.
-- `packages/nodes`: hand-written and generated integration catalogs.
-- `packages/db/migrations`: the Postgres schema and upgrades.
+It is Apex (the prompt-to-DAG engine) plus the generic product work from the Agently
+fork: OAuth sign-in for integrations, builder debugging, per-step failure handling,
+human approvals and real schedules. Agently's marketing features (brand voice,
+competitor tracking, playbooks and the publish-only-after-approval rule) are left out.
 
-The retired native Go execution worker and the `runs.engine` selector have been
-removed. Migration `0013_drop_retired_execution_columns.sql` also removes its
-lease columns.
+## What's in it
 
-## Strict failure model
+- **Prompt to graph.** A Go planner narrows ~6,700 integration actions with embeddings,
+  picks candidates with a small model and writes the graph with a strong one.
+  Validators check node types, config and `{{outputs.x.y}}` references, and send errors
+  back to the model to repair.
+- **Durable runs.** The Python reasoner runs each node as a Temporal activity, with
+  independent branches in parallel. Cancelling a run stops its Temporal workflow.
+- **Human approval** (`human.approval`). A run pauses until someone approves, edits or
+  rejects the draft in the **Inbox**; the next step uses the approved text.
+- **Failure handling.** Per-step retries, timeout and continue-on-fail, plus a
+  workflow-level error workflow with Slack or email alerts.
+- **Builder debugging.** Run a single step, pin data, see each node's input and output,
+  and drag fields into templates.
+- **Integrations.** OAuth2 sign-in for pieces that support it, with token refresh.
+  707 Activepieces packages run on a separate Node worker.
+- **Schedules.** Daily, weekdays, weekly and cron schedules.
+- **Page monitoring.** `intel.snapshotPage` and `intel.diffPage` store page versions and
+  report what changed, for price or content watching.
 
-Agently does not manufacture successful-looking work:
+## Run it
 
-- Planner router/map/reduce failures return the provider error.
-- Missing Gemini or Moonshot (Kimi) credentials prevent planning.
-- Missing or stale piece embeddings prevent API startup.
-- Missing Browserbase, Langfuse, SMTP, database, or integration credentials fail
-  startup or the selected node.
-- An unavailable pieces worker fails piece nodes.
-- The web app does not synthesize costs, logs, browser sessions, or activity data.
-
-## Models
-
-The planner uses `PLANNER_MAP_MODEL` (default `gemini-3.1-flash-lite`) for
-routing and map selection, and `PLANNER_MODEL` for graph creation and repair
-(code default `kimi-k3` via the Moonshot API; `.env.example` uses
-`gemini-3.5-flash` so a single Gemini key runs everything). The provider is
-inferred from the model name, and any tier can run locally as `ollama/<model>`
-(e.g. `ollama/qwen3:8b`): no keys or quotas, slower on a laptop. `PLANNER_EMBED_MODEL` provides catalog recall —
-`ollama/nomic-embed-text` locally, or `gemini-embedding-001` /
-`text-embedding-3-small`. The reasoner uses `REASONER_MODEL` and
-`REASONER_SYNTHESIS_MODEL` (default `gemini-3.5-flash-lite`). The reduce model
-sizes each graph: large ones (80+ nodes) come back as an outline and are written
-one section per reduce call; the `PLANNER_*` limits in `.env.example` tune this. Gemini 429s are
-retried after the server-suggested delay, so free-tier keys work, just slower.
-
-## Local development
+Needs Docker, Go, Node with pnpm, Python 3.12+, and Ollama with `nomic-embed-text`
+(or a Gemini key) for catalog embeddings.
 
 ```bash
-cp .env.example .env
-# Fill every required credential.
+cp .env.example .env        # add GEMINI_API_KEY, BROWSERBASE_*, SMTP_* as needed
 pnpm install
-pnpm agently
+(cd apps/reasoner && python3 -m venv .venv && ./.venv/bin/pip install -e .)
+(cd apps/pieces-worker && npm ci && npm run build)
+pnpm agently                # web http://localhost:3002, API http://localhost:8092
 ```
 
-Open the web app at `http://localhost:3000` and Temporal UI at
-`http://localhost:8080`. See `RUNBOOK.md` for setup, migrations, service restart,
-and verification commands, and its "Deploying" section for running the stack in
-containers behind an access token and password.
+A fresh database needs the migrations in `packages/db/migrations`. Docker applies them
+the first time the Postgres volume is created; on an existing server, apply them in
+order with `psql` (0002 and 0004 are Supabase-only and skipped).
+
+### Running beside the original Apex
+
+This checkout can run at the same time as `../DAGly`. It shares the Postgres, Temporal
+and Langfuse containers but uses its own database (`workflow_apex`), its own Temporal
+task queues (`workflow-apex-reasoner`, `workflow-apex-pieces`), API port 8092 and web
+port 3002. The start script leaves shared containers alone if they are already up, and
+only stops its own processes.
+
+## Tests
+
+```bash
+(cd apps/api && go test ./...)
+(cd apps/reasoner && AGENTLY_TEST_DATABASE_URL=postgresql://agently:agently@localhost:5433/workflow_apex_test \
+   ./.venv/bin/python -m pytest -q)
+(cd apps/pieces-worker && npm test)
+(cd apps/web && npx tsc --noEmit)
+```
+
+## Known gaps
+
+- Single workspace: no per-client tenancy or user accounts yet.
+- Incoming webhooks are not signed.
+- Compiles are not deterministic: the same prompt can produce different graphs.
+- Internal names still say "agently" (the Go module, scripts, database user).
+  Renaming them is cosmetic and left for later.
