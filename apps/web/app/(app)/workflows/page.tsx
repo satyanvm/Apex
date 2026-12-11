@@ -62,7 +62,7 @@ export default function WorkflowsPage() {
       <PageContainer>
         <PageTitle
           title="Workflows"
-          subtitle="Reusable agent crews you can launch, schedule, or trigger from events."
+          subtitle="Automations described in plain English and compiled into graphs you can edit. Run them on demand, on a schedule or from an event."
         />
 
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3">

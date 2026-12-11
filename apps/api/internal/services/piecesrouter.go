@@ -10,8 +10,8 @@ package services
 // the removed lexical term-overlap prescreen.
 //
 // The directory is prefiltered by the embedding sidecar (piecesembed.go) to the
-// top-scoring pieces first, shrinking the router prompt (clusters absent from
-// the sidecar — the hand-written ones — ride along unranked). Neither stage
+// top-scoring clusters first, shrinking the router prompt. Hand-written
+// clusters are embedded and ranked like pieces; none gets a free pass. Neither stage
 // degrades: a missing sidecar or a router failure fails the compile with its
 // reason. The lexical term-overlap prescreen that used to catch these is gone;
 // it could not see synonyms ("spreadsheet" never found google-sheets), so
@@ -156,7 +156,13 @@ Return {"clusters": []} if none apply.`
 		return nil, fmt.Errorf("cluster router picked %d cluster(s), none of them in the offered directory: %s",
 			len(picked), truncateStr(strings.Join(picked, ", "), 200))
 	}
-	return selected, nil
+	// Destinations the prompt names outright are always candidates
+	// (named_destinations.go), even when the prefilter didn't offer them.
+	available := make(map[string]bool, len(clusterKeys))
+	for _, k := range clusterKeys {
+		available[k] = true
+	}
+	return pinNamed(selected, namedClusters(prompt, available), max), nil
 }
 
 // PieceSelectionMethods runs each piece-selection strategy against prompt and

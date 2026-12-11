@@ -4,9 +4,9 @@ import { GeistSans } from "geist/font/sans";
 import { GeistMono } from "geist/font/mono";
 
 export const metadata: Metadata = {
-  title: "Agently — The cloud for autonomous agents",
+  title: "Workflow Apex: plain English to durable workflows",
   description:
-    "Deploy autonomous AI agent workflows that keep running after you disconnect. Monitor live logs, browser activity, multi-agent graphs, cost and runtime — in one premium control plane.",
+    "Describe a workflow in plain English. Workflow Apex compiles it into a typed graph across 700+ integrations and runs it durably, with approvals, retries and failure alerts.",
   metadataBase: new URL("https://agently.dev"),
 };
 

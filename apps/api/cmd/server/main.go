@@ -52,6 +52,7 @@ func main() {
 	// will fail. Refuse to start instead, and name the thing that is wrong —
 	// finding out at boot is cheap, finding out from a user's failed workflow
 	// is not.
+	// These are the errors which can surface as the compiler has no deterministic floor, so, check them initially itself
 	for _, check := range []func() error{
 		services.RequirePlannerKeys,
 		services.RequireNodeCatalog,
@@ -84,6 +85,13 @@ func main() {
 	}
 	defer pool.Close()
 	logger.Info("connected to Postgres", "store", "postgres")
+	schemaCtx, schemaCancel := context.WithTimeout(context.Background(), 30*time.Second)
+	err = platform.EnsureSchema(schemaCtx, pool)
+	schemaCancel()
+	if err != nil {
+		logger.Error("could not upgrade the database schema", "error", err.Error())
+		os.Exit(1)
+	}
 	sealCtx, sealCancel := context.WithTimeout(context.Background(), 30*time.Second)
 	sealed, err := platform.EncryptPlaintextCredentials(sealCtx, pool)
 	sealCancel()
@@ -111,6 +119,12 @@ func main() {
 	// launches runs for new events (services/piecespoller.go). PIECES_POLLER=0 disables.
 	if os.Getenv("PIECES_POLLER") != "0" {
 		go plat.NewPiecesPoller().Start(schedCtx)
+	}
+
+	// Failed runs: start the workflow's error workflow and send its alerts
+	// (services/failures.go). Runs alongside the scheduler, same off switch.
+	if os.Getenv("SCHEDULER") != "0" {
+		go plat.NewFailureWatcher().Start(schedCtx)
 	}
 
 	addr := os.Getenv("API_ADDR")

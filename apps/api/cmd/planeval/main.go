@@ -29,6 +29,7 @@ import (
 	"time"
 
 	"github.com/agently/api/internal/services"
+	"github.com/joho/godotenv"
 )
 
 type golden struct {
@@ -81,6 +82,22 @@ var goldens = []golden{
 		[][]string{{"gmail", "microsoft-outlook", "imap"}, {"todoist", "ticktick", "microsoft-todo", "google-tasks", "clickup", "asana"}}},
 	{"record form submissions in a spreadsheet and let the team know on slack",
 		[][]string{{"google-sheets", "microsoft-excel-365"}, {"slack"}}},
+
+	// Drafts that go out after a person approves them: does the destination surface?
+	{"when our pricing page changes, draft a linkedin post and publish it after approval",
+		[][]string{{"linkedin"}}},
+	{"when we ship a feature, draft a blog post into a google doc for review",
+		[][]string{{"google-docs", "notion"}}},
+	{"save a gmail draft to customers whose invoice is overdue",
+		[][]string{{"gmail"}}},
+	{"schedule a tweet about our launch for tomorrow morning",
+		[][]string{{"twitter", "typefully", "buffer", "hootsuite"}}},
+	{"put the weekly content plan in notion and post the best idea on linkedin",
+		[][]string{{"notion", "google-docs"}, {"linkedin"}}},
+	{"publish the approved post to our wordpress blog",
+		[][]string{{"wordpress", "ghostcms", "webflow"}}},
+	{"send the newsletter campaign to our mailchimp audience once it is approved",
+		[][]string{{"mailchimp", "convertkit", "beehiiv"}}},
 }
 
 func main() {
@@ -89,6 +106,11 @@ func main() {
 	pause := flag.Duration("pause", 0, "wait between prompts (rate-limit hygiene, e.g. -pause 10s)")
 	retries := flag.Int("retries", 0, "re-attempt a prompt when the router got rate-limited (waits -pause between tries)")
 	flag.Parse()
+	// The repo's .env, from wherever this runs; real environment variables
+	// win. One file per call: Load stops at the first file that's missing.
+	for _, f := range []string{".env", "../.env", "../../.env"} {
+		_ = godotenv.Load(f)
+	}
 	ctx := context.Background()
 
 	type tally struct{ hit, total, prompts int }

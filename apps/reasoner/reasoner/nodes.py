@@ -28,7 +28,7 @@ from typing import Any, Awaitable, Callable
 
 import httpx
 
-from . import browser, catalog, db, llm, pieces, sandbox
+from . import browser, catalog, db, llm, oauth, pieces, sandbox
 from .config import CONFIG
 
 HTTP_TIMEOUT_S = float(os.environ.get("HTTP_TIMEOUT_S", "") or 60)
@@ -144,6 +144,20 @@ def supported_types() -> list[str]:
 _TOKEN = re.compile(r"\{\{\s*([^}]+?)\s*\}\}")
 
 
+def walk_path(root: Any, expr: str, what: str = "template reference") -> Any:
+    """Follow a dotted path; numeric parts index lists (`outputs.f.items.0.title`,
+    the paths the builder's drag-to-map inserts). Unknown parts raise."""
+    cur: Any = root
+    for part in expr.strip().split("."):
+        if isinstance(cur, dict) and part in cur:
+            cur = cur[part]
+        elif isinstance(cur, list) and part.isdigit() and int(part) < len(cur):
+            cur = cur[int(part)]
+        else:
+            raise ValueError(f"{what} not found: {expr}")
+    return cur
+
+
 def render(template: Any, ctx: NodeContext) -> str:
     """Resolve {{input.x}} / {{outputs.key.field}} references in a string.
 
@@ -156,11 +170,7 @@ def render(template: Any, ctx: NodeContext) -> str:
     root = {"input": ctx.run_input, "outputs": ctx.upstream, **ctx.extra}
 
     def resolve(expr: str) -> str:
-        cur: Any = root
-        for part in expr.split("."):
-            if not isinstance(cur, dict) or part not in cur:
-                raise ValueError(f"template reference not found: {expr}")
-            cur = cur[part]
+        cur = walk_path(root, expr)
         if cur is None:
             raise ValueError(f"template reference is null: {expr}")
         return cur if isinstance(cur, str) else json.dumps(cur)
@@ -183,12 +193,7 @@ def render_tpl(template: Any, ctx: NodeContext, extra_roots: dict[str, Any]) -> 
     root = {"input": ctx.run_input, "outputs": ctx.upstream, **ctx.extra, **extra_roots}
 
     def lookup(expr: str) -> Any:
-        cur: Any = root
-        for part in expr.split("."):
-            if not isinstance(cur, dict) or part not in cur:
-                raise ValueError(f"template reference not found: {expr}")
-            cur = cur[part]
-        return cur
+        return walk_path(root, expr)
 
     def resolve(raw: str) -> str:
         expr = raw.strip()
@@ -266,12 +271,14 @@ async def _credential_values(run_id: str, key: str, cred_id: str) -> dict[str, A
     if not cred_id:
         return {}
     try:
-        data = await db.fetch_credential_data(cred_id)
+        row = await db.fetch_credential_row(cred_id)
     except Exception as exc:  # noqa: BLE001 - preserve the database reason
         raise RuntimeError(f"could not resolve credential {cred_id}: {exc}") from exc
-    if data is None:
+    if row is None:
         raise RuntimeError(f"credential {cred_id} not found")
-    return data
+    cred_type, data = row
+    # Signed-in (OAuth) credentials carry an expiry; swap in a fresh token first.
+    return await oauth.refresh_if_expired(cred_id, cred_type, data)
 
 
 # ─────────────────────────── handlers ───────────────────────────
@@ -280,6 +287,23 @@ async def _credential_values(run_id: str, key: str, cred_id: str) -> dict[str, A
 async def _trigger(ctx: NodeContext) -> NodeResult:
     """A trigger simply seeds the run's input for downstream nodes."""
     return NodeResult(output={"input": ctx.run_input}, summary="Triggered")
+
+
+_FENCE = re.compile(r"^\s*```(?:json)?\s*(.*?)\s*```\s*$", re.S)
+
+
+def parse_json_reply(text: str) -> Any:
+    """A model's JSON reply → the value. Tolerates one wrapping code fence."""
+    body = text.strip()
+    if m := _FENCE.match(body):
+        body = m.group(1)
+    try:
+        value = json.loads(body)
+    except ValueError as exc:
+        raise ValueError(f"the model was asked for JSON but replied with something else: {_clip(text, 200)}") from exc
+    if not isinstance(value, (dict, list)):
+        raise ValueError(f"the model was asked for a JSON object or list, got {type(value).__name__}")
+    return value
 
 
 @handles("agent.llm", "agent.chat")
@@ -295,13 +319,24 @@ async def _agent(ctx: NodeContext) -> NodeResult:
         )
         prompt = f"Task: {topic}\n\n{upstream}".strip()
 
+    json_mode = _cfg(ctx, "responseFormat").strip().lower() == "json"
+    if json_mode:
+        system += ("\n\nRespond with ONE valid JSON value and nothing else: no prose, no code fences. "
+                   "Use exactly the fields the task asks for.")
     model = _cfg(ctx, "model") or CONFIG.model
     out = await llm.complete(ctx.run_id, ctx.node["key"], system=system, user=prompt, model=model)
     # Feeds hand the model HTML-escaped text and it echoes the entities back
     # (&amp;, &#34;); unescape so every node's output reads as plain text.
     text = html.unescape(out.text)
+    output: dict[str, Any] = {"text": text, "model": model}
+    if json_mode:
+        # Downstream branches and loops read outputs.<key>.data; a reply that
+        # isn't JSON fails the node (node retries can ask again) rather than
+        # letting a branch quietly compare against nothing. Parsed from the raw
+        # reply: unescaping &#34; first could break a JSON string.
+        output["data"] = parse_json_reply(out.text)
     return NodeResult(
-        output={"text": text, "model": model},
+        output=output,
         summary=_clip(text),
         tokens_in=out.tokens_in,
         tokens_out=out.tokens_out,
@@ -419,8 +454,9 @@ async def _loop(ctx: NodeContext) -> NodeResult:
     workflow-side.
     """
     expr = _cfg(ctx, "items")
-    items = _resolve_ref(expr, ctx)
-    items = items if isinstance(items, list) else []
+    items = _as_json(_resolve_ref(expr, ctx))
+    if not isinstance(items, list):
+        raise ValueError(f"loop items `{expr}` is {type(items).__name__}, not a list")
     count = len(items)
     await db.append_log(
         ctx.run_id, "info", "system", ctx.node["key"],
@@ -742,6 +778,24 @@ async def _unsupported(ctx: NodeContext) -> NodeResult:
 
 # ─────────────────────────── helpers ───────────────────────────
 
+_FENCE = re.compile(r"^\s*```[\w-]*\s*\n?(.*?)\n?\s*```\s*$", re.S)
+
+
+def _as_json(val: Any) -> Any:
+    """Decode a JSON object/array held as text (an HTTP body, an LLM reply in a
+    code fence); anything else comes back unchanged."""
+    if not isinstance(val, str):
+        return val
+    m = _FENCE.match(val)
+    s = (m.group(1) if m else val).strip()
+    if not s.startswith(("[", "{")):
+        return val
+    try:
+        return json.loads(s)
+    except ValueError:
+        return val
+
+
 def _parse_json_obj(s: str) -> dict[str, Any]:
     if not s.strip():
         return {}
@@ -756,12 +810,17 @@ def _resolve_ref(expr: str, ctx: NodeContext) -> Any:
     """Resolve a dotted reference like `outputs.fetch.items` to a value."""
     if not expr:
         return None
-    root = {"input": ctx.run_input, "outputs": ctx.upstream}
-    cur: Any = root
+    # Decode JSON held as text at each step (an HTTP body, a fenced LLM reply),
+    # so `outputs.fetch.body.items` reaches into the body; lists index by number.
+    cur: Any = {"input": ctx.run_input, "outputs": ctx.upstream}
     for part in expr.strip().split("."):
-        if not isinstance(cur, dict) or part not in cur:
+        cur = _as_json(cur)
+        if isinstance(cur, dict) and part in cur:
+            cur = cur[part]
+        elif isinstance(cur, list) and part.isdigit() and int(part) < len(cur):
+            cur = cur[int(part)]
+        else:
             raise ValueError(f"reference not found: {expr}")
-        cur = cur[part]
     return cur
 
 
@@ -829,3 +888,7 @@ def _coerce(val: Any) -> Any:
 def _slug(s: str) -> str:
     out = "".join(c if c.isalnum() else "-" for c in s.lower()).strip("-")
     return out or "report"
+
+
+# intel.* handlers live in their own module; importing it registers them.
+from . import intel_nodes  # noqa: E402,F401
