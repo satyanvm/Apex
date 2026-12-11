@@ -1,0 +1,1440 @@
+# Golden set for cmd/planeval. Each case is a prompt plus the capabilities (slots) a
+# correct workflow needs. A slot is met by ANY id in any_of; `fallback` nodes also work
+# but are counted separately because they usually mean retrieval missed the real node.
+# `order` means the first slot must be upstream of the second. `trigger` is one of
+# manual | schedule | event | any (event also accepts a polling schedule).
+# Tags: legacy, handwritten, pieces, mixed, builtin, synonym, multi-service, large.
+
+- id: stripe-mailchimp-sms
+  prompt: "when a customer pays in stripe, add them to my mailchimp audience and text me"
+  split: dev
+  trigger: event
+  tags: [pieces, multi-service, legacy]
+  slots:
+    - name: payment
+      any_of:
+        - pieces.stripe.new_charge
+        - pieces.stripe.new_payment
+        - pieces.stripe.new_payment_link
+        - stripe.listCharges
+    - name: subscribe
+      any_of:
+        - pieces.mailchimp.add_member_to_list
+    - name: sms
+      any_of:
+        - pieces.clicksend.new_incoming_sms
+        - pieces.clicksend.send_sms
+        - pieces.messagebird.send-sms
+        - pieces.seven.new_incoming_sms
+        - pieces.seven.send-sms
+        - pieces.smsmode.sendMessage
+        - pieces.twilio.send_sms
+      fallback: [tool.http]
+  order: [[payment, subscribe], [payment, sms]]
+
+- id: github-issue-sheet
+  prompt: "add a row to my spreadsheet whenever a new github issue is opened"
+  split: dev
+  trigger: event
+  tags: [pieces, synonym, legacy]
+  slots:
+    - name: issue
+      any_of:
+        - github.listIssues
+        - pieces.github.trigger_issues
+    - name: row
+      any_of:
+        - pieces.google-sheets.google-sheets-insert-multiple-rows
+        - pieces.google-sheets.insert_row
+        - pieces.microsoft-excel-365.append_row
+        - pieces.smartsheet.add_row_to_sheet
+        - pieces.smartsheet.new_row_added
+  order: [[issue, row]]
+
+- id: team-channel-report
+  prompt: "post to my team channel when the daily report is ready"
+  split: holdout
+  trigger: schedule
+  tags: [synonym, mixed, legacy]
+  slots:
+    - name: post
+      any_of:
+        - discord.sendMessage
+        - mattermost.sendMessage
+        - msteams.webhookPost
+        - output.slack
+        - pieces.discord.sendMessageWithBot
+        - pieces.discord.send_message_webhook
+        - pieces.googlechat.sendAMessage
+        - pieces.mattermost.send_message
+        - pieces.microsoft-teams.microsoft_teams_send_channel_message
+        - pieces.slack.send_channel_message
+        - slack.webhookPost
+
+- id: image-headline-tweet
+  prompt: "generate an image from today's top headline and post it on twitter"
+  split: dev
+  trigger: any
+  tags: [pieces, legacy]
+  slots:
+    - name: image
+      any_of:
+        - pieces.image-router.createImage
+        - pieces.image-router.imageToImage
+        - pieces.modelslab.text-to-image
+        - pieces.openai.generate_image
+        - pieces.runware.generateImagesFromExistingImage
+        - pieces.runware.generateImagesFromText
+        - pieces.stability-ai.text-to-image
+    - name: tweet
+      any_of:
+        - pieces.twitter.create-tweet
+  order: [[image, tweet]]
+
+- id: zoom-notion
+  prompt: "transcribe my zoom recordings and save the summaries to notion"
+  split: dev
+  trigger: event
+  tags: [pieces, legacy]
+  slots:
+    - name: recording
+      any_of:
+        - pieces.zoom.custom_api_call
+        - pieces.zoom.zoom_find_meeting
+      fallback: [tool.http]
+    - name: save
+      any_of:
+        - pieces.notion.append_to_page
+        - pieces.notion.createPage
+        - pieces.notion.create_database_item
+  order: [[recording, save]]
+
+- id: typeform-trello
+  prompt: "create a trello card for each new typeform response"
+  split: holdout
+  trigger: event
+  tags: [pieces, legacy]
+  slots:
+    - name: response
+      any_of:
+        - pieces.typeform.new_submission
+        - typeform.listResponses
+    - name: card
+      any_of:
+        - pieces.trello.create_card
+  order: [[response, card]]
+
+- id: crm-deal
+  prompt: "update the CRM when a deal closes"
+  split: dev
+  trigger: event
+  tags: [synonym, pieces, legacy]
+  slots:
+    - name: deal
+      any_of:
+        - hubspot.listContacts
+        - pieces.hubspot.create-deal
+        - pieces.hubspot.deal-stage-updated
+        - pieces.hubspot.find-deal
+        - pieces.hubspot.get-deal
+        - pieces.hubspot.new-deal
+        - pieces.hubspot.new-deal-property-change
+        - pieces.hubspot.update-deal
+        - pieces.pipedrive.add-product-to-deal
+        - pieces.pipedrive.create-deal
+        - pieces.pipedrive.deal-matching-filter
+        - pieces.pipedrive.find-deal
+        - pieces.pipedrive.find-deals-associated-with-person
+        - pieces.pipedrive.new_deal
+        - pieces.pipedrive.update-deal
+        - pieces.pipedrive.updated-deal-stage
+        - pieces.pipedrive.updated_deal
+        - pieces.salesforce.add_file_to_record
+        - pieces.salesforce.create_opportunity
+        - pieces.salesforce.create_record
+        - pieces.salesforce.delete_opportunity
+        - pieces.salesforce.delete_record
+        - pieces.salesforce.find_child_records
+        - pieces.salesforce.find_record
+        - pieces.salesforce.find_records_by_query
+        - pieces.salesforce.get_record_attachments
+        - pieces.salesforce.new_or_updated_record
+        - pieces.salesforce.new_record
+        - pieces.salesforce.new_updated_file
+        - pieces.salesforce.update_contact
+        - pieces.salesforce.update_lead
+        - pieces.salesforce.update_record
+
+- id: calendar-sms-reminder
+  prompt: "send an sms reminder 10 minutes before each calendar event"
+  split: dev
+  trigger: any
+  tags: [pieces, synonym, legacy]
+  slots:
+    - name: events
+      any_of:
+        - pieces.google-calendar.event_starts_in
+        - pieces.google-calendar.google_calendar_get_events
+        - pieces.google-calendar.new_or_updated_event
+        - pieces.microsoft-outlook-calendar.create_event
+        - pieces.microsoft-outlook-calendar.delete_event
+        - pieces.microsoft-outlook-calendar.list_events
+    - name: sms
+      any_of:
+        - pieces.clicksend.new_incoming_sms
+        - pieces.clicksend.send_sms
+        - pieces.messagebird.send-sms
+        - pieces.seven.new_incoming_sms
+        - pieces.seven.send-sms
+        - pieces.smsmode.sendMessage
+        - pieces.twilio.send_sms
+      fallback: [tool.http]
+  order: [[events, sms]]
+
+- id: email-attach-backup
+  prompt: "back up new email attachments to cloud storage"
+  split: holdout
+  trigger: event
+  tags: [pieces, synonym, legacy]
+  slots:
+    - name: mail
+      any_of:
+        - pieces.gmail.gmail_new_email_received
+        - pieces.gmail.new_attachment
+        - pieces.imap.new_email
+        - pieces.microsoft-outlook.newAttachment
+        - pieces.microsoft-outlook.newEmail
+        - pieces.microsoft-outlook.newEmailInFolder
+    - name: store
+      any_of:
+        - pieces.amazon-s3.generate-signed-upload-url
+        - pieces.amazon-s3.upload-file
+        - pieces.dropbox.upload_dropbox_file
+        - pieces.google-drive.upload_gdrive_file
+        - pieces.microsoft-onedrive.upload_onedrive_file
+  order: [[mail, store]]
+
+- id: booking-invoice
+  prompt: "when someone books a meeting with me, create an invoice for them"
+  split: dev
+  trigger: event
+  tags: [pieces, synonym, legacy]
+  slots:
+    - name: booking
+      any_of:
+        - calendly.listScheduledEvents
+        - pieces.acuity-scheduling.appointment_canceled
+        - pieces.acuity-scheduling.create_appointment
+        - pieces.acuity-scheduling.find_appointment
+        - pieces.acuity-scheduling.new_appointment
+        - pieces.acuity-scheduling.reschedule_appointment
+        - pieces.cal-com.BOOKING_CANCELLED
+        - pieces.cal-com.BOOKING_CREATED
+        - pieces.cal-com.BOOKING_RESCHEDULED
+        - pieces.calendly.invitee_created
+        - pieces.savvycal.cancel_event
+        - pieces.savvycal.create_event
+        - pieces.savvycal.find_events_by_email
+        - pieces.savvycal.get_event
+        - pieces.savvycal.list_events
+        - pieces.savvycal.new_event
+        - pieces.tidycal.booking_canceled
+        - pieces.tidycal.new_booking
+    - name: invoice
+      any_of:
+        - pieces.invoiceninja.action_recurring_invoice
+        - pieces.invoiceninja.create_invoice
+        - pieces.invoiceninja.create_recurring_invoice
+        - pieces.invoiceninja.getinvoices_task
+        - pieces.quickbooks.create_invoice
+        - pieces.quickbooks.find_invoice
+        - pieces.quickbooks.new_invoice
+        - pieces.xero.xero_add_items_to_sales_invoice
+        - pieces.xero.xero_allocate_credit_note_to_invoice
+        - pieces.xero.xero_create_invoice
+        - pieces.xero.xero_create_repeating_sales_invoice
+        - pieces.xero.xero_find_invoice
+        - pieces.xero.xero_get_invoice_history
+        - pieces.xero.xero_new_sales_invoice
+        - pieces.xero.xero_send_invoice_email
+        - pieces.xero.xero_update_sales_invoice
+        - pieces.xero.xero_updated_sales_invoice
+        - pieces.zoho-invoice.new_invoice
+  order: [[booking, invoice]]
+
+- id: site-down-push
+  prompt: "notify me on my phone when the website goes down"
+  split: dev
+  trigger: any
+  tags: [synonym, mixed, legacy]
+  slots:
+    - name: monitor
+      any_of:
+        - pieces.uptimerobot.create_monitor
+        - pieces.uptimerobot.delete_monitor
+        - pieces.uptimerobot.edit_monitor
+        - pieces.uptimerobot.get_monitors
+        - pieces.uptimerobot.pause_resume_monitor
+      fallback: [tool.http]
+    - name: push
+      any_of:
+        - ntfy.publish
+        - pieces.gotify.send_notification
+        - pieces.pushbullet.sendALink
+        - pieces.pushbullet.sendANote
+        - pieces.pushover.send_notification
+        - pieces.twilio.send_sms
+  order: [[monitor, push]]
+
+- id: scrape-pricing-db
+  prompt: "scrape competitor pricing pages weekly and log changes to a database"
+  split: holdout
+  trigger: schedule
+  tags: [mixed, legacy]
+  slots:
+    - name: scrape
+      any_of:
+        - pieces.apify.getDatasetItems
+        - pieces.apify.getKeyValueStoreRecord
+        - pieces.apify.runActor
+        - pieces.apify.runTask
+        - pieces.apify.scrapeSingleUrl
+        - pieces.apify.watchActorRunsTrigger
+        - pieces.apify.watchTaskRunsTrigger
+        - pieces.browse-ai.get-task-details
+        - pieces.browse-ai.list-robots
+        - pieces.browse-ai.run-robot
+        - pieces.browse-ai.task_finished_successfully
+        - pieces.browse-ai.task_finished_with_error
+        - pieces.browserless.capture_screenshot
+        - pieces.browserless.generate_pdf
+        - pieces.browserless.get_website_performance
+        - pieces.browserless.run_bql_query
+        - pieces.browserless.scrape_url
+        - pieces.firecrawl.scrape
+        - pieces.scrapeless.crawl_crawl
+        - pieces.scrapeless.crawl_scrape
+        - pieces.scrapeless.google_search_api
+        - pieces.scrapeless.google_trends_api
+        - pieces.scrapeless.universal_scraping_api
+        - pieces.webscraping-ai.askAQuestionAboutTheWebPage
+        - pieces.webscraping-ai.extractStructuredData
+        - pieces.webscraping-ai.getAccountInformation
+        - pieces.webscraping-ai.getPageHtml
+        - pieces.webscraping-ai.scrapeWebsiteText
+        - web.scrapePage
+      fallback: [tool.browser, tool.http]
+    - name: db
+      any_of:
+        - firebase.putJson
+        - pieces.airtable.airtable_create_record
+        - pieces.mongodb.insert_documents
+        - pieces.mysql.execute_query
+        - pieces.mysql.insert_row
+        - pieces.postgres.run-query
+        - pieces.supabase.create_row
+        - pieces.supabase.upsert_row
+        - supabase.rpc
+        - upstash.set
+      fallback: [tool.db]
+  order: [[scrape, db]]
+
+- id: zendesk-translate
+  prompt: "translate new zendesk tickets to english"
+  split: dev
+  trigger: event
+  tags: [mixed, legacy]
+  slots:
+    - name: ticket
+      any_of:
+        - pieces.zendesk.new_ticket
+        - pieces.zendesk.new_ticket_in_view
+    - name: translate
+      any_of:
+        - libretranslate.translate
+        - pieces.deepl.translate_text
+      fallback: [agent.llm]
+  order: [[ticket, translate]]
+
+- id: shopify-sheet-whatsapp
+  prompt: "add new shopify orders to a google sheet and send a whatsapp confirmation"
+  split: dev
+  trigger: event
+  tags: [pieces, multi-service, legacy]
+  slots:
+    - name: order
+      any_of:
+        - pieces.shopify.new_cancelled_order
+        - pieces.shopify.new_order
+        - pieces.shopify.new_paid_order
+        - shopify.listOrders
+    - name: row
+      any_of:
+        - pieces.google-sheets.insert_row
+    - name: wa
+      any_of:
+        - pieces.whatsapp.send-template-message
+        - pieces.whatsapp.sendMedia
+        - pieces.whatsapp.sendMessage
+  order: [[order, row], [order, wa]]
+
+- id: lead-enrich-outreach
+  prompt: "when a new lead fills out the form, enrich their email and add them to my outreach campaign"
+  split: holdout
+  trigger: event
+  tags: [pieces, synonym, legacy]
+  slots:
+    - name: form
+      any_of:
+        - pieces.jotform.new_submission
+        - pieces.opnform.new_submission
+        - pieces.tally.new-submission
+        - pieces.typeform.new_submission
+        - typeform.listResponses
+    - name: enrich
+      any_of:
+        - pieces.apollo.enrichCompany
+        - pieces.apollo.matchPerson
+        - pieces.enrichlayer.get_company_id_lookup
+        - pieces.enrichlayer.get_company_lookup
+        - pieces.enrichlayer.get_company_picture
+        - pieces.enrichlayer.get_company_profile
+        - pieces.enrichlayer.get_company_search
+        - pieces.enrichlayer.get_credit_balance
+        - pieces.enrichlayer.get_disposable_email_check
+        - pieces.enrichlayer.get_employee_count
+        - pieces.enrichlayer.get_employee_listing
+        - pieces.enrichlayer.get_employee_search
+        - pieces.enrichlayer.get_job_count
+        - pieces.enrichlayer.get_job_profile
+        - pieces.enrichlayer.get_job_search
+        - pieces.enrichlayer.get_person_lookup
+        - pieces.enrichlayer.get_person_picture
+        - pieces.enrichlayer.get_person_profile
+        - pieces.enrichlayer.get_person_search
+        - pieces.enrichlayer.get_personal_contact
+        - pieces.enrichlayer.get_personal_email
+        - pieces.enrichlayer.get_reverse_email_lookup
+        - pieces.enrichlayer.get_reverse_phone_lookup
+        - pieces.enrichlayer.get_role_lookup
+        - pieces.enrichlayer.get_school_profile
+        - pieces.enrichlayer.get_student_listing
+        - pieces.enrichlayer.get_work_email_lookup
+        - pieces.hunter.count-emails
+        - pieces.hunter.find-email
+        - pieces.hunter.verify-email
+        - pieces.lusha.enrich_companies
+        - pieces.proxycurl.get_company_profile
+        - pieces.proxycurl.get_person_profile
+        - pieces.proxycurl.lookup_person_email
+        - pieces.proxycurl.search_people
+    - name: campaign
+      any_of:
+        - pieces.instantly-ai.add_lead_to_campaign
+        - pieces.instantly-ai.create_lead_list
+        - pieces.instantly-ai.new_lead_added
+        - pieces.instantly-ai.search_leads
+        - pieces.klaviyo.addProfileToList
+        - pieces.klaviyo.createProfile
+        - pieces.klaviyo.findProfileByEmailPhone
+        - pieces.klaviyo.newProfile
+        - pieces.klaviyo.profile_added_to_list_or_segment
+        - pieces.klaviyo.removeProfileFromList
+        - pieces.klaviyo.subscribeProfile
+        - pieces.klaviyo.unsubscribeProfile
+        - pieces.klaviyo.updateProfile
+        - pieces.lemlist.addCustomVariablesOnLead
+        - pieces.lemlist.addLeadToACampaign
+        - pieces.mailchimp.add_member_to_list
+        - pieces.smartlead.add_leads_to_campaign
+  order: [[form, enrich], [enrich, campaign]]
+
+- id: youtube-tweet
+  prompt: "summarize each new video on my youtube channel and tweet the summary"
+  split: dev
+  trigger: event
+  tags: [pieces, legacy]
+  slots:
+    - name: video
+      any_of:
+        - pieces.youtube.new-video
+        - youtube.getChannel
+    - name: tweet
+      any_of:
+        - pieces.twitter.create-tweet
+  order: [[video, tweet]]
+
+- id: rss-email
+  prompt: "watch an rss feed and email me new articles"
+  split: dev
+  trigger: any
+  tags: [mixed, legacy]
+  slots:
+    - name: feed
+      any_of:
+        - pieces.rss.new-item
+        - pieces.rss.new-item-list
+        - rss.fetchFeed
+    - name: email
+      any_of:
+        - output.email
+        - pieces.gmail.send_email
+        - pieces.mailgun.send_email
+        - pieces.microsoft-outlook.send-email
+        - pieces.resend.send_email
+        - pieces.sendgrid.send_email
+  order: [[feed, email]]
+
+- id: airtable-postgres
+  prompt: "sync new airtable records to my postgres database"
+  split: holdout
+  trigger: event
+  tags: [pieces, legacy]
+  slots:
+    - name: rec
+      any_of:
+        - airtable.listRecords
+        - pieces.airtable.new_record
+    - name: pg
+      any_of:
+        - pieces.postgres.run-query
+      fallback: [tool.db]
+  order: [[rec, pg]]
+
+- id: subscription-quickbooks
+  prompt: "charge customers a monthly subscription and record the payment in quickbooks"
+  split: dev
+  trigger: any
+  tags: [pieces, legacy]
+  slots:
+    - name: charge
+      any_of:
+        - pieces.chargebee.cancel_subscription
+        - pieces.chargebee.create_subscription
+        - pieces.chargebee.subscription_cancelled
+        - pieces.chargebee.subscription_changed
+        - pieces.chargebee.subscription_created
+        - pieces.chargebee.subscription_renewed
+        - pieces.paddle.cancel-subscription
+        - pieces.paddle.create-transaction
+        - pieces.paddle.get-subscription
+        - pieces.paddle.newActiveSubscription
+        - pieces.paddle.subscriptionCanceled
+        - pieces.paddle.subscriptionPastDue
+        - pieces.paddle.transactionCompleted
+        - pieces.paddle.update-subscription
+        - pieces.razorpay.create-payment-link
+        - pieces.recurly.create_subscription
+        - pieces.recurly.list_subscriptions
+        - pieces.square.new_invoice
+        - pieces.square.new_order
+        - pieces.square.new_payment
+        - pieces.square.order_updated
+        - pieces.stripe.cancel_subscription
+        - pieces.stripe.canceled_subscription
+        - pieces.stripe.create_subscription
+        - pieces.stripe.new_subscription
+        - pieces.stripe.search_subscriptions
+        - pieces.stripe.updated_subscription
+    - name: record
+      any_of:
+        - pieces.quickbooks.create_expense
+        - pieces.quickbooks.create_invoice
+        - pieces.quickbooks.find_invoice
+        - pieces.quickbooks.find_payment
+        - pieces.quickbooks.new_deposit
+        - pieces.quickbooks.new_invoice
+  order: [[charge, record]]
+
+- id: weather-text
+  prompt: "text me the weather every morning"
+  split: dev
+  trigger: schedule
+  tags: [mixed, synonym, legacy]
+  slots:
+    - name: wx
+      any_of:
+        - openmeteo.getForecast
+        - openweathermap.getCurrentWeather
+      fallback: [tool.http]
+    - name: sms
+      any_of:
+        - pieces.clicksend.new_incoming_sms
+        - pieces.clicksend.send_sms
+        - pieces.messagebird.send-sms
+        - pieces.seven.new_incoming_sms
+        - pieces.seven.send-sms
+        - pieces.smsmode.sendMessage
+        - pieces.twilio.send_sms
+      fallback: [tool.http]
+  order: [[wx, sms]]
+
+- id: boss-email-todo
+  prompt: "when I get a new email from my boss, create a task in my todo app"
+  split: holdout
+  trigger: event
+  tags: [pieces, synonym, legacy]
+  slots:
+    - name: mail
+      any_of:
+        - pieces.gmail.gmail_new_email_received
+        - pieces.imap.new_email
+        - pieces.microsoft-outlook.newEmail
+        - pieces.microsoft-outlook.newEmailInFolder
+    - name: task
+      any_of:
+        - pieces.asana.create_task
+        - pieces.clickup.create_task
+        - pieces.clickup.create_task_comments
+        - pieces.clickup.create_task_from_template
+        - pieces.google-tasks.add_task
+        - pieces.google-tasks.new_task
+        - pieces.microsoft-todo.create_task
+        - pieces.microsoft-todo.create_task_list
+        - pieces.microsoft-todo.new_task_created
+        - pieces.ticktick.create_task
+        - pieces.ticktick.new_task_created
+        - pieces.todoist.create_task
+  order: [[mail, task]]
+
+- id: form-sheet-slack
+  prompt: "record form submissions in a spreadsheet and let the team know on slack"
+  split: dev
+  trigger: event
+  tags: [mixed, synonym, legacy]
+  slots:
+    - name: row
+      any_of:
+        - pieces.google-sheets.google-sheets-insert-multiple-rows
+        - pieces.google-sheets.insert_row
+        - pieces.microsoft-excel-365.append_row
+    - name: slack
+      any_of:
+        - output.slack
+        - pieces.slack.send_channel_message
+        - pieces.slack.send_direct_message
+        - slack.webhookPost
+
+- id: hn-digest-email
+  prompt: "every morning at 8 send me the top hacker news stories about AI by email"
+  split: dev
+  trigger: schedule
+  tags: [handwritten]
+  slots:
+    - name: stories
+      any_of:
+        - hackernews.search
+        - hackernews.topStories
+        - pieces.hackernews.fetch_top_stories
+    - name: email
+      any_of:
+        - output.email
+        - pieces.gmail.send_email
+        - pieces.mailgun.send_email
+        - pieces.microsoft-outlook.send-email
+        - pieces.resend.send_email
+        - pieces.sendgrid.send_email
+  order: [[stories, email]]
+
+- id: arxiv-slack
+  prompt: "each day find new arxiv papers on diffusion models, summarize them and post to slack"
+  split: holdout
+  trigger: schedule
+  tags: [handwritten]
+  slots:
+    - name: papers
+      any_of:
+        - arxiv.search
+    - name: slack
+      any_of:
+        - output.slack
+        - pieces.slack.send_channel_message
+        - pieces.slack.send_direct_message
+        - slack.webhookPost
+  order: [[papers, slack]]
+
+- id: reddit-sentiment-report
+  prompt: "look at what r/LocalLLaMA is saying about new models this week and write me a report"
+  split: dev
+  trigger: any
+  tags: [handwritten]
+  slots:
+    - name: posts
+      any_of:
+        - reddit.hotPosts
+        - reddit.search
+        - reddit.topPosts
+    - name: report
+      any_of:
+        - output.report
+  order: [[posts, report]]
+
+- id: forecast-telegram
+  prompt: "send tomorrow's forecast for Pune to my telegram every evening"
+  split: dev
+  trigger: schedule
+  tags: [mixed]
+  slots:
+    - name: wx
+      any_of:
+        - openmeteo.getForecast
+        - openweathermap.getCurrentWeather
+      fallback: [tool.http]
+    - name: tg
+      any_of:
+        - pieces.telegram-bot.send_text_message
+      fallback: [tool.http]
+  order: [[wx, tg]]
+
+- id: crypto-discord
+  prompt: "check the bitcoin price every hour and post to our discord if it moved more than 3%"
+  split: holdout
+  trigger: schedule
+  tags: [handwritten]
+  slots:
+    - name: price
+      any_of:
+        - blockchain.getTicker
+        - coingecko.getCoinMarkets
+        - coingecko.getSimplePrice
+    - name: cond
+      any_of:
+        - logic.branch
+        - logic.filter
+    - name: post
+      any_of:
+        - discord.sendMessage
+        - pieces.discord.sendMessageWithBot
+        - pieces.discord.send_message_webhook
+  order: [[price, cond], [cond, post]]
+
+- id: stock-sheet
+  prompt: "log the AAPL and MSFT closing price to a google sheet every weekday"
+  split: dev
+  trigger: schedule
+  tags: [mixed]
+  slots:
+    - name: quote
+      any_of:
+        - alphavantage.getDailySeries
+        - alphavantage.getQuote
+        - yahoofinance.getQuote
+    - name: row
+      any_of:
+        - pieces.google-sheets.insert_row
+  order: [[quote, row]]
+
+- id: fx-rates-report
+  prompt: "build a report of USD to EUR, GBP and INR exchange rates"
+  split: dev
+  trigger: any
+  tags: [handwritten]
+  slots:
+    - name: fx
+      any_of:
+        - frankfurter.getRates
+        - openexchangerates.getLatest
+    - name: report
+      any_of:
+        - output.report
+  order: [[fx, report]]
+
+- id: wiki-brief
+  prompt: "give me a one page brief on the Treaty of Westphalia from wikipedia"
+  split: holdout
+  trigger: manual
+  tags: [handwritten]
+  slots:
+    - name: wiki
+      any_of:
+        - wikipedia.getSummary
+        - wikipedia.search
+    - name: report
+      any_of:
+        - agent.llm
+        - output.report
+  order: [[wiki, report]]
+
+- id: pubmed-review
+  prompt: "search pubmed for recent trials on GLP-1 and summarize the findings"
+  split: dev
+  trigger: any
+  tags: [handwritten]
+  slots:
+    - name: search
+      any_of:
+        - crossref.searchWorks
+        - openalex.searchWorks
+        - pubmed.search
+        - semanticscholar.searchPapers
+
+- id: stackexchange-email
+  prompt: "find the most asked stack overflow questions about rust lifetimes and email them to me"
+  split: dev
+  trigger: any
+  tags: [handwritten]
+  slots:
+    - name: q
+      any_of:
+        - stackexchange.search
+    - name: email
+      any_of:
+        - output.email
+        - pieces.gmail.send_email
+        - pieces.mailgun.send_email
+        - pieces.microsoft-outlook.send-email
+        - pieces.resend.send_email
+        - pieces.sendgrid.send_email
+  order: [[q, email]]
+
+- id: prs-to-slack
+  prompt: "every weekday list the open pull requests in acme/api and post them to slack"
+  split: holdout
+  trigger: schedule
+  tags: [handwritten]
+  slots:
+    - name: prs
+      any_of:
+        - github.listPullRequests
+    - name: slack
+      any_of:
+        - output.slack
+        - pieces.slack.send_channel_message
+        - pieces.slack.send_direct_message
+        - slack.webhookPost
+  order: [[prs, slack]]
+
+- id: sentry-linear
+  prompt: "pull new sentry issues each hour and open a linear ticket for each"
+  split: dev
+  trigger: schedule
+  tags: [mixed]
+  slots:
+    - name: issues
+      any_of:
+        - sentry.listIssues
+    - name: loop
+      any_of:
+        - logic.loop
+    - name: ticket
+      any_of:
+        - pieces.linear.linear_create_issue
+  order: [[issues, ticket]]
+
+- id: healthcheck-pagerduty
+  prompt: "hit https://api.acme.dev/health every 5 minutes and page on-call if it is not 200"
+  split: dev
+  trigger: schedule
+  tags: [handwritten]
+  slots:
+    - name: check
+      any_of:
+        - tool.http
+    - name: page
+      any_of:
+        - pagerduty.triggerEvent
+        - pieces.pagerduty.acknowledge_incident
+        - pieces.pagerduty.create_incident
+        - pieces.pagerduty.get_incident
+        - pieces.pagerduty.incidentAcknowledged
+        - pieces.pagerduty.incidentResolved
+        - pieces.pagerduty.list_incidents
+        - pieces.pagerduty.newIncident
+        - pieces.pagerduty.resolve_incident
+  order: [[check, page]]
+
+- id: npm-version-watch
+  prompt: "tell me on ntfy when a new version of react is published to npm"
+  split: holdout
+  trigger: any
+  tags: [handwritten]
+  slots:
+    - name: pkg
+      any_of:
+        - npm.getPackageInfo
+    - name: notify
+      any_of:
+        - ntfy.publish
+        - pieces.ntfy.send_notification
+  order: [[pkg, notify]]
+
+- id: csv-to-postgres
+  prompt: "download this csv from a url, parse it, and insert the rows into postgres"
+  split: dev
+  trigger: manual
+  tags: [mixed]
+  slots:
+    - name: parse
+      any_of:
+        - csv.parse
+        - tool.code
+      fallback: [agent.llm]
+    - name: pg
+      any_of:
+        - pieces.postgres.run-query
+      fallback: [tool.db]
+  order: [[parse, pg]]
+
+- id: qr-from-link
+  prompt: "generate a qr code for our signup page and email it to me"
+  split: dev
+  trigger: manual
+  tags: [handwritten]
+  slots:
+    - name: qr
+      any_of:
+        - qrserver.generateQr
+      fallback: [tool.http]
+    - name: email
+      any_of:
+        - output.email
+        - pieces.gmail.send_email
+        - pieces.mailgun.send_email
+        - pieces.microsoft-outlook.send-email
+        - pieces.resend.send_email
+        - pieces.sendgrid.send_email
+  order: [[qr, email]]
+
+- id: screenshot-competitor
+  prompt: "take a screenshot of the stripe.com homepage every monday"
+  split: holdout
+  trigger: schedule
+  tags: [handwritten]
+  slots:
+    - name: shot
+      any_of:
+        - web.screenshot
+      fallback: [tool.browser]
+
+- id: x-profile-watch
+  prompt: "check what @sama posted on X and summarize it for me"
+  split: dev
+  trigger: any
+  tags: [handwritten]
+  slots:
+    - name: x
+      any_of:
+        - x.getProfile
+        - x.searchPosts
+      fallback: [tool.browser]
+
+- id: linkedin-company
+  prompt: "pull the linkedin page for Anthropic and write a short company profile"
+  split: dev
+  trigger: manual
+  tags: [handwritten]
+  slots:
+    - name: li
+      any_of:
+        - linkedin.getCompanyPage
+      fallback: [tool.browser]
+
+- id: global-news-brief
+  prompt: "what is the world press saying about the Red Sea shipping crisis? give me a briefing"
+  split: holdout
+  trigger: any
+  tags: [handwritten, synonym]
+  slots:
+    - name: news
+      any_of:
+        - gdelt.searchDocs
+        - googlenews.fetchRss
+        - newsapi.topHeadlines
+        - pieces.asknews.alertForQuery
+        - pieces.asknews.asknewsChatCompletion
+        - pieces.asknews.createANewsletter
+        - pieces.asknews.generateNewsKnowledgeGraph
+        - pieces.asknews.getArticleById
+        - pieces.asknews.searchNews
+        - pieces.asknews.searchStories
+        - pieces.asknews.updateANewsletter
+      fallback: [tool.browser, tool.http]
+
+- id: sec-filings
+  prompt: "find recent SEC filings mentioning climate risk from oil companies"
+  split: dev
+  trigger: any
+  tags: [handwritten]
+  slots:
+    - name: sec
+      any_of:
+        - secedgar.searchFullText
+
+- id: geocode-weather
+  prompt: "given a street address, work out its coordinates and get the weather there"
+  split: dev
+  trigger: manual
+  tags: [handwritten]
+  slots:
+    - name: geo
+      any_of:
+        - nominatim.geocode
+        - openmeteo.geocode
+      fallback: [tool.http]
+    - name: wx
+      any_of:
+        - openmeteo.getForecast
+        - openweathermap.getCurrentWeather
+      fallback: [tool.http]
+  order: [[geo, wx]]
+
+- id: free-translate
+  prompt: "translate this paragraph to french using a free translation service"
+  split: holdout
+  trigger: manual
+  tags: [handwritten]
+  slots:
+    - name: tr
+      any_of:
+        - libretranslate.translate
+        - pieces.deepl.translate_text
+      fallback: [agent.llm]
+
+- id: redis-cache-score
+  prompt: "fetch the latest cricket score from a public api and cache it in upstash redis"
+  split: dev
+  trigger: any
+  tags: [handwritten]
+  slots:
+    - name: fetch
+      any_of:
+        - tool.http
+    - name: cache
+      any_of:
+        - upstash.set
+  order: [[fetch, cache]]
+
+- id: yt-comments-themes
+  prompt: "read the comments on our latest youtube video and tell me the main complaints"
+  split: dev
+  trigger: manual
+  tags: [handwritten]
+  slots:
+    - name: comments
+      any_of:
+        - youtube.listComments
+      fallback: [tool.browser, tool.http]
+
+- id: etherscan-gas
+  prompt: "alert me by email when ethereum gas drops below 20 gwei"
+  split: holdout
+  trigger: schedule
+  tags: [handwritten]
+  slots:
+    - name: gas
+      any_of:
+        - etherscan.getGasOracle
+      fallback: [tool.http]
+    - name: cond
+      any_of:
+        - logic.branch
+        - logic.filter
+    - name: email
+      any_of:
+        - output.email
+        - pieces.gmail.send_email
+        - pieces.mailgun.send_email
+        - pieces.microsoft-outlook.send-email
+        - pieces.resend.send_email
+        - pieces.sendgrid.send_email
+  order: [[gas, cond], [cond, email]]
+
+- id: poem-email
+  prompt: "write a poem about autumn every monday and email it to me"
+  split: dev
+  trigger: schedule
+  tags: [builtin]
+  slots:
+    - name: write
+      any_of:
+        - agent.chat
+        - agent.llm
+    - name: email
+      any_of:
+        - output.email
+  order: [[write, email]]
+
+- id: status-branch-email
+  prompt: "fetch https://example.com/status and email me only if it does not return 200"
+  split: dev
+  trigger: manual
+  tags: [builtin]
+  slots:
+    - name: fetch
+      any_of:
+        - tool.http
+    - name: cond
+      any_of:
+        - logic.branch
+        - logic.filter
+    - name: email
+      any_of:
+        - output.email
+  order: [[fetch, cond], [cond, email]]
+
+- id: urls-loop-report
+  prompt: "for each url in my input list, summarize the page and combine everything into one report"
+  split: holdout
+  trigger: manual
+  tags: [builtin]
+  slots:
+    - name: loop
+      any_of:
+        - logic.loop
+    - name: sum
+      any_of:
+        - agent.chat
+        - agent.llm
+    - name: report
+      any_of:
+        - output.report
+  order: [[loop, sum]]
+
+- id: browser-login-scrape
+  prompt: "open a real browser, go to news.ycombinator.com and read the front page"
+  split: dev
+  trigger: manual
+  tags: [builtin]
+  slots:
+    - name: br
+      any_of:
+        - tool.browser
+        - web.scrapePage
+
+- id: sql-weekly-report
+  prompt: "run a sql query against our database every friday and send the results as a report"
+  split: dev
+  trigger: schedule
+  tags: [builtin]
+  slots:
+    - name: sql
+      any_of:
+        - pieces.mysql.execute_query
+        - pieces.postgres.run-query
+        - tool.db
+    - name: report
+      any_of:
+        - output.email
+        - output.report
+  order: [[sql, report]]
+
+- id: hubspot-export-sheet
+  prompt: "export my hubspot contacts into a google sheet every week"
+  split: holdout
+  trigger: schedule
+  tags: [mixed]
+  slots:
+    - name: contacts
+      any_of:
+        - hubspot.listContacts
+        - pieces.hubspot.add-contact-to-workflow
+        - pieces.hubspot.add_contact_to_list
+        - pieces.hubspot.create-contact
+        - pieces.hubspot.create-or-update-contact
+        - pieces.hubspot.find-associations
+        - pieces.hubspot.find-company
+        - pieces.hubspot.find-contact
+        - pieces.hubspot.find-custom-object
+        - pieces.hubspot.find-deal
+        - pieces.hubspot.find-line-item
+        - pieces.hubspot.find-product
+        - pieces.hubspot.find-ticket
+        - pieces.hubspot.get-contact
+        - pieces.hubspot.new-contact
+        - pieces.hubspot.new-contact-in-list
+        - pieces.hubspot.new-contact-property-change
+        - pieces.hubspot.new-or-updated-contact
+        - pieces.hubspot.remove-contact-from-list
+        - pieces.hubspot.update-contact
+    - name: row
+      any_of:
+        - pieces.google-sheets.google-sheets-insert-multiple-rows
+        - pieces.google-sheets.insert-row-at-top
+        - pieces.google-sheets.insert_row
+  order: [[contacts, row]]
+
+- id: salesforce-lead-slack
+  prompt: "tell the sales channel on slack whenever a new lead lands in salesforce"
+  split: dev
+  trigger: event
+  tags: [pieces]
+  slots:
+    - name: lead
+      any_of:
+        - pieces.salesforce.add_lead_to_campaign
+        - pieces.salesforce.create_lead
+        - pieces.salesforce.new_lead
+        - pieces.salesforce.new_or_updated_record
+        - pieces.salesforce.new_record
+        - pieces.salesforce.update_lead
+    - name: slack
+      any_of:
+        - output.slack
+        - pieces.slack.send_channel_message
+        - pieces.slack.send_direct_message
+        - slack.webhookPost
+  order: [[lead, slack]]
+
+- id: calendar-notion-notes
+  prompt: "before each meeting on my google calendar create a notes page in notion"
+  split: dev
+  trigger: any
+  tags: [pieces]
+  slots:
+    - name: events
+      any_of:
+        - pieces.google-calendar.event_starts_in
+        - pieces.google-calendar.google_calendar_get_events
+        - pieces.google-calendar.new_or_updated_event
+    - name: page
+      any_of:
+        - pieces.notion.createPage
+  order: [[events, page]]
+
+- id: jira-teams
+  prompt: "post in microsoft teams when a jira ticket is created"
+  split: holdout
+  trigger: event
+  tags: [pieces]
+  slots:
+    - name: issue
+      any_of:
+        - pieces.jira-cloud.new_issue
+        - pieces.jira-cloud.new_issue_type
+    - name: teams
+      any_of:
+        - msteams.webhookPost
+        - pieces.microsoft-teams.microsoft_teams_send_channel_message
+  order: [[issue, teams]]
+
+- id: dropbox-s3-copy
+  prompt: "copy new dropbox files into an s3 bucket"
+  split: dev
+  trigger: event
+  tags: [pieces]
+  slots:
+    - name: src
+      any_of:
+        - pieces.dropbox.create_new_dropbox_folder
+        - pieces.dropbox.create_new_dropbox_text_file
+        - pieces.dropbox.new_folder
+    - name: s3
+      any_of:
+        - pieces.amazon-s3.generate-signed-upload-url
+        - pieces.amazon-s3.upload-file
+  order: [[src, s3]]
+
+- id: payment-failure-chat
+  prompt: "ping the team chat when our payment provider reports a failed charge"
+  split: dev
+  trigger: event
+  tags: [synonym, pieces]
+  slots:
+    - name: fail
+      any_of:
+        - pieces.paddle.create-transaction
+        - pieces.paddle.paymentFailed
+        - pieces.paddle.transactionCompleted
+        - pieces.razorpay.create-payment-link
+        - pieces.stripe.invoice_payment_failed
+        - pieces.stripe.new_charge
+        - pieces.stripe.new_payment
+        - pieces.stripe.new_payment_link
+        - pieces.stripe.payment_failed
+        - stripe.listCharges
+    - name: post
+      any_of:
+        - discord.sendMessage
+        - mattermost.sendMessage
+        - msteams.webhookPost
+        - output.slack
+        - pieces.discord.sendMessageWithBot
+        - pieces.discord.send_message_webhook
+        - pieces.googlechat.sendAMessage
+        - pieces.mattermost.send_message
+        - pieces.microsoft-teams.microsoft_teams_send_channel_message
+        - pieces.slack.send_channel_message
+        - slack.webhookPost
+  order: [[fail, post]]
+
+- id: expense-emails-accounting
+  prompt: "when a receipt arrives in my inbox, pull out the amount and log it in my accounting software"
+  split: holdout
+  trigger: event
+  tags: [synonym, pieces]
+  slots:
+    - name: mail
+      any_of:
+        - pieces.gmail.gmail_new_email_received
+        - pieces.gmail.new_attachment
+        - pieces.imap.new_email
+        - pieces.microsoft-outlook.newEmail
+        - pieces.microsoft-outlook.newEmailInFolder
+    - name: ledger
+      any_of:
+        - pieces.free-agent.create_contact
+        - pieces.free-agent.create_task
+        - pieces.quickbooks.create_expense
+        - pieces.quickbooks.create_invoice
+        - pieces.quickbooks.new_expense
+        - pieces.xero.xero_add_items_to_sales_invoice
+        - pieces.xero.xero_allocate_credit_note_to_invoice
+        - pieces.xero.xero_create_bank_transaction
+        - pieces.xero.xero_create_bank_transfer
+        - pieces.xero.xero_create_bill
+        - pieces.xero.xero_create_contact
+        - pieces.xero.xero_create_credit_note
+        - pieces.xero.xero_create_inventory_item
+        - pieces.xero.xero_create_invoice
+        - pieces.xero.xero_create_payment
+        - pieces.xero.xero_create_project
+        - pieces.xero.xero_create_purchase_order
+        - pieces.xero.xero_create_quote_draft
+        - pieces.xero.xero_create_repeating_sales_invoice
+        - pieces.xero.xero_find_invoice
+        - pieces.xero.xero_find_or_create_contact
+        - pieces.xero.xero_get_invoice_history
+        - pieces.xero.xero_new_bill
+        - pieces.xero.xero_new_sales_invoice
+        - pieces.xero.xero_send_invoice_email
+        - pieces.xero.xero_update_sales_invoice
+        - pieces.xero.xero_updated_sales_invoice
+  order: [[mail, ledger]]
+
+- id: video-from-blog
+  prompt: "turn my latest wordpress post into a short video with heygen"
+  split: dev
+  trigger: any
+  tags: [pieces]
+  slots:
+    - name: post
+      any_of:
+        - pieces.wordpress.get_post
+        - pieces.wordpress.new_post
+    - name: video
+      any_of:
+        - pieces.heygen.create-video-from-template
+        - pieces.heygen.list_videos
+        - pieces.heygen.retrieve-translated-video-status
+        - pieces.heygen.retrieve_sharable_video_url
+        - pieces.heygen.retrieve_video_status
+        - pieces.heygen.translate_video
+        - pieces.heygen.video_generation_completed
+        - pieces.heygen.video_generation_failed
+  order: [[post, video]]
+
+- id: spotify-playlist
+  prompt: "add every song I liked this week to a playlist called favourites on spotify"
+  split: dev
+  trigger: schedule
+  tags: [pieces]
+  slots:
+    - name: sp
+      any_of:
+        - pieces.spotify.add_playlist_items
+        - pieces.spotify.create_playlist
+        - pieces.spotify.get_playlist_info
+        - pieces.spotify.get_playlist_items
+        - pieces.spotify.get_playlists
+        - pieces.spotify.get_saved_tracks
+        - pieces.spotify.playlist_items_changed
+        - pieces.spotify.remove_playlist_items
+        - pieces.spotify.reorder_playlist
+        - pieces.spotify.update_playlist
+
+- id: vector-store-docs
+  prompt: "embed my support docs and store them in pinecone"
+  split: holdout
+  trigger: manual
+  tags: [mixed]
+  slots:
+    - name: embed
+      any_of:
+        - ollama.generate
+        - pieces.openai.create_embedding
+        - voyage.createEmbedding
+      fallback: [tool.http]
+    - name: store
+      any_of:
+        - pieces.pinecone.upsert_vector
+  order: [[embed, store]]
+
+- id: shopify-seven-apps
+  prompt: "when a new shopify order comes in: add the customer to hubspot, add them to mailchimp, create a trello card, log it in airtable, post in slack, text the warehouse with twilio and create a quickbooks invoice"
+  split: dev
+  trigger: event
+  tags: [pieces, large]
+  slots:
+    - name: order
+      any_of:
+        - pieces.shopify.new_cancelled_order
+        - pieces.shopify.new_order
+        - pieces.shopify.new_paid_order
+        - shopify.listOrders
+    - name: hub
+      any_of:
+        - pieces.hubspot.create-contact
+        - pieces.hubspot.create-or-update-contact
+    - name: mc
+      any_of:
+        - pieces.mailchimp.add_member_to_list
+    - name: card
+      any_of:
+        - pieces.trello.create_card
+    - name: air
+      any_of:
+        - pieces.airtable.airtable_create_record
+    - name: slack
+      any_of:
+        - output.slack
+        - pieces.slack.send_channel_message
+        - pieces.slack.send_direct_message
+        - slack.webhookPost
+    - name: sms
+      any_of:
+        - pieces.twilio.send_sms
+      fallback: [tool.http]
+    - name: inv
+      any_of:
+        - pieces.quickbooks.create_invoice
+        - pieces.quickbooks.find_invoice
+        - pieces.quickbooks.new_invoice
+  order: [[order, hub], [order, inv]]
+
+- id: research-six-sources
+  prompt: "every morning search arxiv, semantic scholar, pubmed, hacker news, reddit and wikipedia about quantum error correction, combine it into a report and email it to me"
+  split: dev
+  trigger: schedule
+  tags: [handwritten, large]
+  slots:
+    - name: arxiv
+      any_of:
+        - arxiv.search
+    - name: s2
+      any_of:
+        - semanticscholar.searchPapers
+    - name: pm
+      any_of:
+        - pubmed.search
+    - name: hn
+      any_of:
+        - hackernews.search
+        - hackernews.topStories
+    - name: rd
+      any_of:
+        - reddit.hotPosts
+        - reddit.search
+        - reddit.topPosts
+    - name: wiki
+      any_of:
+        - wikipedia.getSummary
+        - wikipedia.search
+    - name: email
+      any_of:
+        - output.email
+        - pieces.gmail.send_email
+        - pieces.mailgun.send_email
+        - pieces.microsoft-outlook.send-email
+        - pieces.resend.send_email
+        - pieces.sendgrid.send_email
+  order: [[arxiv, email], [wiki, email]]

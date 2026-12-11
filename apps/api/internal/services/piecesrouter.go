@@ -10,8 +10,8 @@ package services
 // the removed lexical term-overlap prescreen.
 //
 // The directory is prefiltered by the embedding sidecar (piecesembed.go) to the
-// top-scoring pieces first, shrinking the router prompt (clusters absent from
-// the sidecar — the hand-written ones — ride along unranked). Neither stage
+// top-scoring clusters first, shrinking the router prompt. Hand-written
+// clusters are embedded and ranked like pieces; none gets a free pass. Neither stage
 // degrades: a missing sidecar or a router failure fails the compile with its
 // reason. The lexical term-overlap prescreen that used to catch these is gone;
 // it could not see synonyms ("spreadsheet" never found google-sheets), so
@@ -86,10 +86,9 @@ func clusterDirectory(cat *Catalog, keys []string) string {
 
 // routeClusters picks up to max cluster keys (piece AND hand-written) for the
 // map phase with one small-model call over the cluster directory. The returned
-// order is the model's own ranking — downstream (capFairly) uses it to decide
-// which cluster contributes the marginal node, so it is deliberately NOT
-// re-sorted. Any failure (no key, timeout, junk output, nothing valid) is
-// returned as an error and fails the compile.
+// order is the model's own ranking, most relevant first. Any failure (no key,
+// timeout, junk output, nothing valid) is returned as an error and fails the
+// compile.
 func routeClusters(ctx context.Context, cat *Catalog, prompt string, clusterKeys []string, max int) ([]string, error) {
 	if len(clusterKeys) == 0 {
 		return nil, nil // nothing to route is a valid answer, not a failure
@@ -116,7 +115,7 @@ cluster (a later stage narrows precisely), but never pad with irrelevant ones. A
 Return {"clusters": []} if none apply.`
 
 	user := "Request: " + prompt + "\n\nCluster directory:\n" + clusterDirectory(cat, keys)
-	raw, err := planLLMWith(ctx, mapModel(), 1024, routerTimeout, system, []llmMsg{{Role: "user", Content: user}})
+	raw, err := planLLMWith(withLLMStage(ctx, "router"), mapModel(), 1024, routerTimeout, system, []llmMsg{{Role: "user", Content: user}})
 	if err != nil {
 		stage.failed(CompileEvent{})
 		return nil, fmt.Errorf("cluster router: %w", err)
@@ -141,21 +140,10 @@ Return {"clusters": []} if none apply.`
 	for _, k := range keys {
 		offered[k] = true
 	}
-	var selected []string
-	seen := map[string]bool{}
-	for _, slug := range picked {
-		key := strings.TrimSpace(slug)
-		if !offered[key] {
-			key = "pieces." + strings.TrimPrefix(key, "pieces.")
-		}
-		if offered[key] && !seen[key] {
-			seen[key] = true
-			selected = append(selected, key)
-			if len(selected) == max {
-				break
-			}
-		}
-	}
+	selected, invented := validateRouterPicks(picked, offered, max)
+	traceOf(ctx).update(func(t *PlanTrace) {
+		t.Routed, t.RouterPicked, t.RouterInvented = selected, len(picked), invented
+	})
 	if len(selected) == 0 && len(picked) > 0 {
 		// The model answered but named nothing in the directory it was shown.
 		stage.failed(CompileEvent{})
@@ -173,20 +161,43 @@ Return {"clusters": []} if none apply.`
 	return selected, nil
 }
 
-// PieceSelectionMethods runs each piece-selection strategy against prompt and
-// returns slug lists keyed by method: "embeddings" (the prefilter alone) and
-// "router" (the primary path, prefilter + model). Restricted to piece clusters
-// so the recall numbers stay comparable across strategies. For cmd/planeval's
-// recall measurement — compilation itself uses mapPhase.
+// validateRouterPicks keeps the router's picks that name a cluster it was
+// offered, in its order, deduplicated and capped at max. invented lists every
+// pick that named no offered cluster: the model made it up (or misspelled it),
+// so it is dropped. A hand-written cluster's slug IS its key; a piece slug maps
+// to pieces.<slug>.
+func validateRouterPicks(picked []string, offered map[string]bool, max int) (selected, invented []string) {
+	seen := map[string]bool{}
+	for _, slug := range picked {
+		key := strings.TrimSpace(slug)
+		if !offered[key] {
+			key = "pieces." + strings.TrimPrefix(key, "pieces.")
+		}
+		if !offered[key] {
+			invented = append(invented, strings.TrimSpace(slug))
+			continue
+		}
+		if !seen[key] && len(selected) < max {
+			seen[key] = true
+			selected = append(selected, key)
+		}
+	}
+	return selected, invented
+}
+
+// PieceSelectionMethods runs each cluster-selection strategy against prompt and
+// returns cluster slugs keyed by method: "embeddings" (the prefilter alone) and
+// "router" (the primary path, prefilter + model). It covers every non-builtin
+// cluster, hand-written and pieces alike, the same universe mapPhase routes.
 //
 // A strategy that errors is omitted from the map and reported through errs, so
 // planeval can print WHY a row is missing instead of scoring it as zero recall.
 func PieceSelectionMethods(ctx context.Context, prompt string, max int) (map[string][]string, map[string]error) {
 	cat := LoadCatalog()
-	var pieceKeys []string
+	var clusterKeys []string
 	for _, key := range cat.sortedClusters() {
-		if strings.HasPrefix(key, "pieces.") {
-			pieceKeys = append(pieceKeys, key)
+		if key != "builtin" {
+			clusterKeys = append(clusterKeys, key)
 		}
 	}
 	slugs := func(keys []string) []string {
@@ -198,12 +209,12 @@ func PieceSelectionMethods(ctx context.Context, prompt string, max int) (map[str
 	}
 	out := map[string][]string{}
 	errs := map[string]error{}
-	if top, err := prefilterPieceClusters(ctx, cat, prompt, pieceKeys, max); err != nil {
+	if top, err := prefilterPieceClusters(ctx, cat, prompt, clusterKeys, max); err != nil {
 		errs["embeddings"] = err
 	} else {
 		out["embeddings"] = slugs(top)
 	}
-	if sel, err := routeClusters(ctx, cat, prompt, pieceKeys, max); err != nil {
+	if sel, err := routeClusters(ctx, cat, prompt, clusterKeys, max); err != nil {
 		errs["router"] = err
 	} else {
 		out["router"] = slugs(sel)

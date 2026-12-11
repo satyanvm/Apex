@@ -1,7 +1,9 @@
 /**
  * Generate packages/nodes/pieces/embeddings.{json,bin} — the offline half of
  * the planner's embedding prefilter (apps/api piecesembed.go). One vector per
- * index node (action or trigger), embedded with Gemini and unit-normalized so
+ * index node (action or trigger) AND per hand-written catalog node
+ * (packages/nodes/catalog, minus builtin, which is never routed), so every
+ * routable cluster is ranked on the same footing. Embedded with Gemini and unit-normalized so
  * the Go side's dot product equals cosine similarity (Gemini vectors below
  * 3072 dims are NOT pre-normalized — normalization here is load-bearing).
  *
@@ -38,6 +40,13 @@ interface IndexNode {
   search?: string[];
 }
 
+/** A hand-written cluster file (packages/nodes/catalog/*.json). */
+interface CatalogFile {
+  cluster: string;
+  label?: string;
+  nodes?: Array<{ id?: string; label?: string; description?: string; search?: string }>;
+}
+
 interface Manifest {
   version: number;
   model: string;
@@ -56,6 +65,31 @@ function embedText(n: IndexNode): string {
     (n.search ?? []).join(' '),
   ].filter(Boolean);
   return parts.join('. ');
+}
+
+/** Hand-written catalog nodes, shaped like index nodes: the cluster label
+ * stands in for the piece display name, and the space-separated search string
+ * becomes the term list. builtin is skipped — the planner hands it to the
+ * reduce stage unconditionally, so it never competes in routing. */
+function catalogNodes(root: string): IndexNode[] {
+  const dir = path.join(root, 'packages', 'nodes', 'catalog');
+  const out: IndexNode[] = [];
+  for (const name of fs.readdirSync(dir).sort()) {
+    if (!name.endsWith('.json')) continue;
+    const file = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8')) as CatalogFile;
+    if (!file.cluster || file.cluster === 'builtin') continue;
+    for (const n of file.nodes ?? []) {
+      if (!n.id) continue;
+      out.push({
+        id: n.id,
+        pieceDisplayName: file.label ?? file.cluster,
+        label: n.label,
+        description: n.description,
+        search: (n.search ?? '').split(/\s+/).filter(Boolean),
+      });
+    }
+  }
+  return out;
 }
 
 function hashOf(text: string): string {
@@ -258,11 +292,12 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
-  const piecesDir = path.join(repoRoot(), 'packages', 'nodes', 'pieces');
+  const root = repoRoot();
+  const piecesDir = path.join(root, 'packages', 'nodes', 'pieces');
   const index = JSON.parse(fs.readFileSync(path.join(piecesDir, 'index.json'), 'utf8')) as {
     nodes: IndexNode[];
   };
-  const nodes = index.nodes.filter((n) => n.id);
+  const nodes = [...index.nodes.filter((n) => n.id), ...catalogNodes(root)];
 
   const manifestPath = path.join(piecesDir, 'embeddings.json');
   const binPath = path.join(piecesDir, 'embeddings.bin');

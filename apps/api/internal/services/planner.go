@@ -92,15 +92,23 @@ func CompilePrompt(ctx context.Context, prompt, name, email, schedule string) (P
 	}
 	planCache.Unlock()
 
+	trace := &PlanTrace{Prompt: prompt}
+	ctx = WithPlanTrace(ctx, trace)
+	if PlanTraceSink != nil {
+		defer PlanTraceSink(trace)
+	}
+
 	cat := LoadCatalog()
 	p := basePlan(prompt, email)
 
 	compiled, err := compileGraphLLM(ctx, cat, prompt, &p)
 	if err != nil {
+		trace.update(func(t *PlanTrace) { t.Error = err.Error() })
 		return Plan{}, err
 	}
 	p.Nodes = compiled
 	pruneUnusedInput(&p)
+	trace.update(func(t *PlanTrace) { t.Nodes, t.Schedule, t.DefaultInput = compiled, p.Schedule, p.DefaultInput })
 
 	if strings.TrimSpace(name) != "" {
 		p.Name = name
@@ -161,13 +169,10 @@ func basePlan(prompt, email string) Plan {
 // PLANNER_MAX_CLUSTERS overrides it; raise it for requests spanning many apps.
 func maxClusterCalls() int { return envInt("PLANNER_MAX_CLUSTERS", 16) }
 
-// totalCap bounds how many selected node schemas reach the reduce prompt
-// (PLANNER_MAX_NODE_TYPES). A graph may use each type many times.
-func totalCap() int { return envInt("PLANNER_MAX_NODE_TYPES", 48) }
-
-// perClusterCap bounds how many node ids one cluster's map call may select
-// (PLANNER_MAX_NODES_PER_CLUSTER).
-func perClusterCap() int { return envInt("PLANNER_MAX_NODES_PER_CLUSTER", 12) }
+// mapMaxTokens is the answer budget for one map call. With no per-cluster cap a
+// call may return every id in its cluster; the largest (ampeco, 378 nodes) is
+// ~5k tokens of ids, so this leaves headroom rather than truncating the JSON.
+const mapMaxTokens = 8192
 
 // mapConcurrency bounds parallel map-phase LLM calls (rate-limit hygiene).
 const mapConcurrency = 8
@@ -175,9 +180,8 @@ const mapConcurrency = 8
 // mapPhase selects candidate node ids for the reduce prompt (builtin is always
 // in the reduce context and never routed). The router picks the relevant
 // clusters — hand-written and pieces alike, most relevant first — and each
-// routed cluster then gets one small-model call over its compact index. The
-// union is capped fairly across clusters in the router's relevance order, then
-// stable-sorted so the reduce prompt is reproducible.
+// routed cluster then gets one small-model call over its compact index. Every
+// selected id reaches the reduce prompt, sorted so the prompt is reproducible.
 //
 // A cluster whose map call fails used to be dropped silently on the theory that
 // "a missed cluster costs recall, never correctness." That is only true if you
@@ -185,11 +189,10 @@ const mapConcurrency = 8
 // asked for, and its absence shows up as a graph that quietly routes around it.
 // Any failure now fails the compile.
 func mapPhase(ctx context.Context, cat *Catalog, prompt string) ([]string, error) {
-	perCluster := perClusterCap()
-	system := fmt.Sprintf(`You route a user's automation request to integration nodes.
+	system := `You route a user's automation request to integration nodes.
 Given the request and a catalog cluster index (one node per line: "id — label — description"),
 return JSON: {"nodes": ["id", ...]} listing ONLY ids from this index that could plausibly be
-used to fulfill the request. Be selective — at most %d. Return {"nodes": []} if none apply.`, perCluster)
+used to fulfill the request. Be selective. Return {"nodes": []} if none apply.`
 
 	var (
 		mu        sync.Mutex
@@ -211,7 +214,7 @@ used to fulfill the request. Be selective — at most %d. Return {"nodes": []} i
 		defer func() { <-sem }()
 
 		user := "Request: " + prompt + "\n\nCluster \"" + f.Label + "\":\n" + clusterIndex(f)
-		raw, err := planLLMWith(ctx, mapModel(), 512, 75*time.Second, system, []llmMsg{{Role: "user", Content: user}})
+		raw, err := planLLMWith(withLLMStage(ctx, "map"), mapModel(), mapMaxTokens, 75*time.Second, system, []llmMsg{{Role: "user", Content: user}})
 		if err != nil {
 			fail(f, err)
 			return
@@ -224,14 +227,25 @@ used to fulfill the request. Be selective — at most %d. Return {"nodes": []} i
 			return
 		}
 		valid := make([]string, 0, len(out.Nodes))
+		var invented []string
 		for _, id := range out.Nodes {
 			if n, ok := cat.ByID[id]; ok && n.Cluster == f.Cluster {
 				valid = append(valid, id)
-			}
-			if len(valid) == perCluster {
-				break
+			} else {
+				// Not in the index this call was shown: made up, or from
+				// another cluster. Dropped either way.
+				invented = append(invented, id)
 			}
 		}
+		traceOf(ctx).update(func(t *PlanTrace) {
+			t.MapPicked += len(out.Nodes)
+			if len(invented) > 0 {
+				if t.MapInvented == nil {
+					t.MapInvented = map[string][]string{}
+				}
+				t.MapInvented[f.Cluster] = invented
+			}
+		})
 		// An empty selection is a legitimate answer — the router casts wide on
 		// purpose and expects this stage to narrow. Only a broken CALL is an error.
 		if len(valid) == 0 {
@@ -277,63 +291,16 @@ used to fulfill the request. Be selective — at most %d. Return {"nodes": []} i
 			len(failures), len(routed), strings.Join(msgs, "; "))
 	}
 
-	// routed doubles as the relevance order for the cap: most relevant cluster first.
-	selected := capFairly(byCluster, routed, totalCap())
-	stage.done(CompileEvent{
-		Detail: fmt.Sprintf("Kept %d of %d candidate actions for the graph author", len(selected), considered),
-		Items:  selected, Count: len(selected), Total: considered,
-	})
-	return selected, nil
-}
-
-// capFairly trims the union of per-cluster selections to max. Its predecessor
-// sorted ALL ids alphabetically and truncated — silently dropping every node
-// late in the alphabet regardless of what the map models judged. Instead,
-// clusters take turns contributing their next-best id (each map call's output
-// order is its ranking) until the cap. Turn order is the given relevance
-// order (the router's ranking), so when the cap lands mid-round the extra
-// node goes to the MOST RELEVANT cluster — never to whoever sorts first
-// alphabetically. The final sort is cosmetic: it fixes the reduce-prompt
-// ordering for reproducibility and costs nanoseconds; it never changes WHICH
-// ids survive.
-func capFairly(byCluster map[string][]string, order []string, max int) []string {
-	clusters := make([]string, 0, len(byCluster))
-	seen := make(map[string]bool, len(byCluster))
-	total := 0
-	for _, k := range order {
-		if ids, ok := byCluster[k]; ok && !seen[k] {
-			seen[k] = true
-			clusters = append(clusters, k)
-			total += len(ids)
-		}
-	}
-	// Defensive: clusters that produced ids but are missing from order still
-	// contribute, after the ranked ones.
-	var rest []string
-	for k, ids := range byCluster {
-		if !seen[k] {
-			rest = append(rest, k)
-			total += len(ids)
-		}
-	}
-	sort.Strings(rest)
-	clusters = append(clusters, rest...)
-	if total > max {
-		total = max
-	}
-	selected := make([]string, 0, total)
-	for round := 0; len(selected) < total; round++ {
-		for _, k := range clusters {
-			if ids := byCluster[k]; round < len(ids) {
-				selected = append(selected, ids[round])
-				if len(selected) == total {
-					break
-				}
-			}
-		}
+	// No total cap: a cap had to drop ids the map models judged relevant, and
+	// rankings from separate map calls are not comparable enough to pick which.
+	var selected []string
+	for _, ids := range byCluster {
+		selected = append(selected, ids...)
 	}
 	sort.Strings(selected)
-	return selected
+ stage.done(CompileEvent{Items:selected,Count:len(selected),Total:considered})
+	traceOf(ctx).update(func(t *PlanTrace) { t.MapByCluster, t.Selected = byCluster, selected })
+	return selected, nil
 }
 
 /* -------------------------------- reduce phase -------------------------------- */
@@ -390,6 +357,7 @@ func authorGraph(ctx context.Context, cat *Catalog, system, prompt string, p *Pl
 		return nil, err
 	}
 	sizing.done(CompileEvent{Detail: fmt.Sprintf("Planned about %d nodes", outline.EstimatedNodes), Count: outline.EstimatedNodes})
+	traceOf(ctx).update(func(t *PlanTrace) { t.EstimatedNodes = outline.EstimatedNodes })
 	if !outline.sectioned() {
 		nodes, err := authorGraphSingle(ctx, cat, system, prompt, p)
 		if !errors.Is(err, errOutputCapped) && !errors.Is(err, errTimedOut) {
@@ -413,7 +381,7 @@ func authorGraphSingle(ctx context.Context, cat *Catalog, system, prompt string,
 	var lastComplaint string
 	for i := 0; i < attempts; i++ {
 		stage := startCompileStage(ctx, authorStage(i), i, authorDetail(i, "Writing the graph"))
-		raw, err := reduceLLM(ctx, reduceModel(), reduceMaxTokens(), reduceTimeout(), system, msgs)
+		raw, err := reduceLLM(withLLMStage(ctx, "reduce"), reduceModel(), reduceMaxTokens(), reduceTimeout(), system, msgs)
 		if err != nil {
 			stage.failed(CompileEvent{})
 			// Provider-level failure: retrying won't change it.
@@ -424,6 +392,7 @@ func authorGraphSingle(ctx context.Context, cat *Catalog, system, prompt string,
 		if err := json.Unmarshal([]byte(extractJSON(raw)), &spec); err != nil {
 			lastComplaint = "not a single valid JSON object: " + err.Error()
 			reportValidation(ctx, i, []string{"The response was not a single valid JSON object"}, 0)
+			traceRepair(ctx, lastComplaint)
 			msgs = append(msgs,
 				llmMsg{Role: "assistant", Content: raw},
 				llmMsg{Role: "user", Content: "That was not a single valid JSON object (" + err.Error() + "). Return the full corrected JSON object and nothing else."},
@@ -442,6 +411,7 @@ func authorGraphSingle(ctx context.Context, cat *Catalog, system, prompt string,
 		reportValidation(ctx, i, errs, len(nodes))
 		if len(errs) > 0 {
 			lastComplaint = strings.Join(errs, "; ")
+			traceRepair(ctx, lastComplaint)
 			msgs = append(msgs,
 				llmMsg{Role: "assistant", Content: raw},
 				llmMsg{Role: "user", Content: "Your graph failed validation:\n- " + strings.Join(errs, "\n- ") + "\nReturn the full corrected JSON object and nothing else."},
@@ -487,6 +457,14 @@ func reportValidation(ctx context.Context, attempt int, problems []string, nodes
 	}
 	emitCompile(ctx, CompileEvent{Stage: "validate", Status: "failed", Attempt: attempt, Items: problems, Count: len(problems),
 		Detail: fmt.Sprintf("%d problem(s) found", len(problems))})
+}
+
+// traceRepair records one validate → repair round.
+func traceRepair(ctx context.Context, complaint string) {
+	traceOf(ctx).update(func(t *PlanTrace) {
+		t.RepairRounds++
+		t.Complaints = append(t.Complaints, truncateStr(complaint, 500))
+	})
 }
 
 // graphProblems runs the structural checks, then — only once the structure

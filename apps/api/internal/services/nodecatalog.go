@@ -422,7 +422,7 @@ func roleForType(nodeType string) domain.AgentRole {
 	case "output":
 		return domain.RoleWriter
 	}
-	// Integration nodes ("slack.sendMessage", "github.createIssue", …) execute
+	// Integration nodes ("slack.webhookPost", "github.listIssues", …) execute
 	// via tools; browser-tone keeps the run view honest about external reach.
 	return domain.RoleBrowser
 }

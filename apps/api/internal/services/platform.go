@@ -22,6 +22,7 @@ type Platform struct {
 	Workflows     *WorkflowService
 	Agents        *AgentService
 	Runs          *RunService
+	ClientRunLimit *RunLimiter
 	Logs          *LogService
 	Browser       *BrowserService
 	Notifications *NotificationService
@@ -40,6 +41,7 @@ type Platform struct {
 	// compiles per account. Both per rolling 24 hours.
 	RunLimit     *RateLimiter
 	CompileLimit *RateLimiter
+	WhatsApp      *WhatsAppService
 }
 
 // Options configure platform construction. Tests may provide in-memory
@@ -115,6 +117,7 @@ func NewPlatform(opts Options) *Platform {
 		Workflows:     NewWorkflowService(deps),
 		Agents:        NewAgentService(deps),
 		Runs:          NewRunService(deps, emit, logs),
+		ClientRunLimit: NewRunLimiter(runLimitFromEnv(), time.Now),
 		Logs:          logs,
 		Browser:       NewBrowserService(deps, emit),
 		Notifications: NewNotificationService(deps, emit),
@@ -128,5 +131,6 @@ func NewPlatform(opts Options) *Platform {
 		Telegram:      NewTelegramConnectService(credentials, logger, &http.Client{Timeout: 40 * time.Second}),
 		RunLimit:      NewRateLimiter(limitFromEnv("RUN_LIMIT_PER_DAY", 20), 24*time.Hour, time.Now),
 		CompileLimit:  NewRateLimiter(limitFromEnv("COMPILE_LIMIT_PER_DAY", 20), 24*time.Hour, time.Now),
+		WhatsApp:      NewWhatsAppService(deps, credentials, &http.Client{Timeout: 20 * time.Second}),
 	}
 }

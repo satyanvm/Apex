@@ -441,8 +441,9 @@ async def _loop(ctx: NodeContext) -> NodeResult:
     workflow-side.
     """
     expr = _cfg(ctx, "items")
-    items = _resolve_ref(expr, ctx)
-    items = items if isinstance(items, list) else []
+    items = _as_json(_resolve_ref(expr, ctx))
+    if not isinstance(items, list):
+        raise ValueError(f"loop items `{expr}` is {type(items).__name__}, not a list")
     count = len(items)
     await db.append_log(
         ctx.run_id, "info", "system", ctx.node["key"],
@@ -766,6 +767,24 @@ async def _unsupported(ctx: NodeContext) -> NodeResult:
 
 # ─────────────────────────── helpers ───────────────────────────
 
+_FENCE = re.compile(r"^\s*```[\w-]*\s*\n?(.*?)\n?\s*```\s*$", re.S)
+
+
+def _as_json(val: Any) -> Any:
+    """Decode a JSON object/array held as text (an HTTP body, an LLM reply in a
+    code fence); anything else comes back unchanged."""
+    if not isinstance(val, str):
+        return val
+    m = _FENCE.match(val)
+    s = (m.group(1) if m else val).strip()
+    if not s.startswith(("[", "{")):
+        return val
+    try:
+        return json.loads(s)
+    except ValueError:
+        return val
+
+
 def _parse_json_obj(s: str) -> dict[str, Any]:
     if not s.strip():
         return {}
@@ -783,6 +802,7 @@ def _resolve_ref(expr: str, ctx: NodeContext) -> Any:
     root = {"input": ctx.run_input, "outputs": ctx.upstream}
     cur: Any = root
     for part in expr.strip().split("."):
+        cur = _as_json(cur)
         if not isinstance(cur, dict) or part not in cur:
             raise ValueError(f"reference not found: {expr}")
         cur = cur[part]

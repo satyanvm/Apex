@@ -113,7 +113,7 @@ func outlineGraph(ctx context.Context, system, prompt string, forceSplit bool) (
 	msgs := []llmMsg{{Role: "user", Content: prompt}}
 	var out graphOutline
 	for attempt := 0; attempt < 2; attempt++ {
-		raw, err := reduceLLM(ctx, reduceModel(), 4096, reduceTimeout(), system+instructions, msgs)
+		raw, err := reduceLLM(withLLMStage(ctx, "outline"), reduceModel(), 4096, reduceTimeout(), system+instructions, msgs)
 		if err != nil {
 			return out, fmt.Errorf("outline phase: %w", err)
 		}
@@ -143,6 +143,7 @@ section contains a trigger node; only the last section needs output node(s).`
 // authorGraphSections writes the outline's sections in order, validating each
 // against everything written before it.
 func authorGraphSections(ctx context.Context, cat *Catalog, system, prompt string, outline graphOutline, p *Plan) ([]domain.GraphNode, error) {
+	traceOf(ctx).update(func(t *PlanTrace) { t.Sectioned = true })
 	p.DefaultInput = mergeInput(p.DefaultInput, outline.DefaultInput)
 	inputKeys := map[string]bool{}
 	for k := range p.DefaultInput {
@@ -175,7 +176,7 @@ func authorSection(ctx context.Context, cat *Catalog, system, prompt string, out
 		if i > 0 {
 			stage = startCompileStage(ctx, "repair", i, authorDetail(i, ""))
 		}
-		raw, err := reduceLLM(ctx, reduceModel(), reduceMaxTokens(), reduceTimeout(), system+sectionInstructions, msgs)
+		raw, err := reduceLLM(withLLMStage(ctx, "reduce"), reduceModel(), reduceMaxTokens(), reduceTimeout(), system+sectionInstructions, msgs)
 		if stage != nil {
 			stage.done(CompileEvent{})
 		}
@@ -193,6 +194,7 @@ func authorSection(ctx context.Context, cat *Catalog, system, prompt string, out
 		if err := json.Unmarshal([]byte(extractJSON(raw)), &spec); err != nil {
 			lastComplaint = "not a single valid JSON object: " + err.Error()
 			reportValidation(ctx, i, []string{"The response was not a single valid JSON object"}, 0)
+			traceRepair(ctx, lastComplaint)
 			msgs = append(msgs,
 				llmMsg{Role: "assistant", Content: raw},
 				llmMsg{Role: "user", Content: "That was not a single valid JSON object (" + err.Error() + "). Return the corrected {\"nodes\": [...]} object and nothing else."},
@@ -207,6 +209,7 @@ func authorSection(ctx context.Context, cat *Catalog, system, prompt string, out
 		reportValidation(ctx, i, problems, len(prior)+len(nodes))
 		if len(problems) > 0 {
 			lastComplaint = strings.Join(problems, "; ")
+			traceRepair(ctx, lastComplaint)
 			msgs = append(msgs,
 				llmMsg{Role: "assistant", Content: raw},
 				llmMsg{Role: "user", Content: "This section failed validation:\n- " + strings.Join(problems, "\n- ") + "\nReturn the corrected {\"nodes\": [...]} object for this section and nothing else."},

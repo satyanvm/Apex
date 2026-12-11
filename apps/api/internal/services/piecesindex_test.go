@@ -131,7 +131,7 @@ func TestMergePiecesIndex_MissingOrBrokenFileIsNoop(t *testing.T) {
 func TestRoleForType_PieceMatchesIntegrationRole(t *testing.T) {
 	// Integration catalog types get RoleBrowser (external reach); pieces.* nodes
 	// are the same class of thing and must render the same way.
-	if got, want := roleForType("pieces.slack.send_channel_message"), roleForType("notion.createPage"); got != want {
+	if got, want := roleForType("pieces.slack.send_channel_message"), roleForType("notion.queryDatabase"); got != want {
 		t.Fatalf("pieces role %q != integration role %q", got, want)
 	}
 	if roleForType("pieces.slack.send_channel_message") != domain.RoleBrowser {
@@ -161,7 +161,7 @@ func TestValidateGraph_AcceptsPieceTypes(t *testing.T) {
 func TestServicesOf_PieceSlug(t *testing.T) {
 	got := servicesOf([]domain.GraphNode{
 		{Key: "a", Type: "pieces.brave-search.web_search"},
-		{Key: "b", Type: "slack.sendMessage"},
+		{Key: "b", Type: "slack.webhookPost"},
 		{Key: "c", Type: "agent.llm"},
 	})
 	want := []string{"brave-search", "slack"}
