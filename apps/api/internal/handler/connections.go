@@ -104,7 +104,7 @@ func (a *authHandlers) googleCallback(w http.ResponseWriter, r *http.Request) {
 func oauthApps(p *services.Platform) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]any{
-			"types":       p.OAuthConnect.Available(r.Context()),
+			"types": p.OAuthConnect.Available(r.Context()), "apps": p.OAuthConnect.PopularApps(r.Context()),
 			"redirectUrl": p.OAuthConnect.RedirectURL(),
 		}, http.StatusOK)
 	}

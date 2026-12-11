@@ -4,6 +4,26 @@
   "description": "Social platforms: video, microblogging, streaming and profile intelligence.",
   "nodes": [
     {
+      "id": "youtube.searchVideos",
+      "label": "YouTube: Search Videos",
+      "description": "Search YouTube videos by keyword via the Data API v3 search endpoint.",
+      "kind": "action",
+      "runtime": "http",
+      "search": "youtube video search find query keyword content data api",
+      "config": [
+        { "key": "query", "label": "Search query", "control": "text", "required": true, "placeholder": "ai agents tutorial" },
+        { "key": "maxResults", "label": "Max results", "control": "text", "required": false, "placeholder": "10", "help": "1-50, defaults to 5 if empty" }
+      ],
+      "outputs": ["items", "pageInfo", "status", "body"],
+      "credentials": [{ "key": "YOUTUBE_API_KEY", "help": "Google Cloud API key with YouTube Data API v3 enabled" }],
+      "http": {
+        "method": "GET",
+        "url": "https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&q={{urlencode config.query}}&maxResults={{urlencode config.maxResults}}&key={{credentials.YOUTUBE_API_KEY}}",
+        "headers": { "Accept": "application/json" },
+        "outputMap": { "items": "items", "pageInfo": "pageInfo" }
+      }
+    },
+    {
       "id": "youtube.getChannel",
       "label": "YouTube: Get Channel",
       "description": "Fetch a YouTube channel's snippet and statistics (subscribers, views, video count) by channel ID.",
@@ -43,6 +63,28 @@
       }
     },
     {
+      "id": "mastodon.postStatus",
+      "label": "Mastodon: Post Status",
+      "description": "Publish a status (toot) to a Mastodon instance via its REST API.",
+      "kind": "action",
+      "runtime": "http",
+      "search": "mastodon toot post status publish fediverse microblog write",
+      "config": [
+        { "key": "instanceUrl", "label": "Instance URL", "control": "text", "required": true, "placeholder": "https://mastodon.social", "help": "Base URL of your Mastodon instance, no trailing slash" },
+        { "key": "status", "label": "Status text", "control": "textarea", "required": true },
+        { "key": "visibility", "label": "Visibility", "control": "text", "required": false, "placeholder": "public", "help": "public, unlisted, private or direct" }
+      ],
+      "outputs": ["id", "url", "status", "body"],
+      "credentials": [{ "key": "MASTODON_ACCESS_TOKEN", "help": "Access token with write:statuses scope (Settings → Development)" }],
+      "http": {
+        "method": "POST",
+        "url": "{{config.instanceUrl}}/api/v1/statuses",
+        "headers": { "Authorization": "Bearer {{credentials.MASTODON_ACCESS_TOKEN}}", "Content-Type": "application/json" },
+        "body": "{\"status\": {{json config.status}}, \"visibility\": {{json config.visibility}}}",
+        "outputMap": { "id": "id", "url": "url" }
+      }
+    },
+    {
       "id": "mastodon.search",
       "label": "Mastodon: Search",
       "description": "Search accounts, statuses and hashtags on a Mastodon instance via the v2 search API.",
@@ -61,6 +103,50 @@
         "url": "{{config.instanceUrl}}/api/v2/search?q={{urlencode config.query}}&type={{urlencode config.type}}",
         "headers": { "Authorization": "Bearer {{credentials.MASTODON_ACCESS_TOKEN}}", "Accept": "application/json" },
         "outputMap": { "accounts": "accounts", "statuses": "statuses", "hashtags": "hashtags" }
+      }
+    },
+    {
+      "id": "bluesky.createSession",
+      "label": "Bluesky: Create Session",
+      "description": "Authenticate against Bluesky via com.atproto.server.createSession, returning an access JWT and DID for subsequent XRPC calls.",
+      "kind": "action",
+      "runtime": "http",
+      "search": "bluesky atproto login session authenticate token jwt did",
+      "config": [],
+      "outputs": ["accessJwt", "did", "handle", "status", "body"],
+      "credentials": [
+        { "key": "BLUESKY_HANDLE", "help": "Your handle, e.g. alice.bsky.social" },
+        { "key": "BLUESKY_APP_PASSWORD", "help": "App password from Settings → App Passwords (not your main password)" }
+      ],
+      "http": {
+        "method": "POST",
+        "url": "https://bsky.social/xrpc/com.atproto.server.createSession",
+        "headers": { "Content-Type": "application/json" },
+        "body": "{\"identifier\": {{json credentials.BLUESKY_HANDLE}}, \"password\": {{json credentials.BLUESKY_APP_PASSWORD}}}",
+        "outputMap": { "accessJwt": "accessJwt", "did": "did", "handle": "handle" }
+      }
+    },
+    {
+      "id": "bluesky.createPost",
+      "label": "Bluesky: Create Post",
+      "description": "Create a post record via com.atproto.repo.createRecord. Requires the access JWT and DID from a bluesky.createSession node upstream.",
+      "kind": "action",
+      "runtime": "http",
+      "search": "bluesky post skeet publish write atproto feed create",
+      "config": [
+        { "key": "accessJwt", "label": "Access JWT", "control": "text", "required": true, "help": "Reference the session node, e.g. {{outputs.<sessionNodeId>.accessJwt}}" },
+        { "key": "repoDid", "label": "Repo DID", "control": "text", "required": true, "help": "Reference the session node, e.g. {{outputs.<sessionNodeId>.did}}" },
+        { "key": "text", "label": "Post text", "control": "textarea", "required": true, "help": "Max 300 characters" },
+        { "key": "createdAt", "label": "Created at", "control": "text", "required": true, "placeholder": "2026-07-08T12:00:00Z", "help": "ISO 8601 UTC timestamp for the record" }
+      ],
+      "outputs": ["uri", "cid", "status", "body"],
+      "credentials": [],
+      "http": {
+        "method": "POST",
+        "url": "https://bsky.social/xrpc/com.atproto.repo.createRecord",
+        "headers": { "Authorization": "Bearer {{config.accessJwt}}", "Content-Type": "application/json" },
+        "body": "{\"repo\": {{json config.repoDid}}, \"collection\": \"app.bsky.feed.post\", \"record\": {\"$type\": \"app.bsky.feed.post\", \"text\": {{json config.text}}, \"createdAt\": {{json config.createdAt}}}}",
+        "outputMap": { "uri": "uri", "cid": "cid" }
       }
     },
     {

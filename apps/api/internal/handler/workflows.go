@@ -65,7 +65,7 @@ func planWorkflow(p *services.Platform) http.HandlerFunc {
 			if err := takeLimit(p.CompileLimit, r, "compiles"); err != nil {
 				return nil, 0, err
 			}
-			plan, err := p.Workflows.Plan(prompt, getStringField(body, "name"),
+			plan, err := p.Workflows.Plan(actorID(r), prompt, getStringField(body, "name"),
 				getStringField(body, "email"), getStringField(body, "schedule"))
 			if err != nil {
 				return nil, 0, err
@@ -163,8 +163,14 @@ func launchRun(p *services.Platform) http.HandlerFunc {
 			if m, ok := currentMember(r); ok {
 				input.Actor = &m
 			}
+			client := clientKey(r)
+			if err := p.ClientRunLimit.Take(client); err != nil {
+				refundLimit(p.RunLimit, r)
+				return nil, 0, err
+			}
 			detail, err := p.Runs.Launch(slug, input)
 			if err != nil {
+				p.ClientRunLimit.Refund(client)
 				// Refused before a run existed: don't count it.
 				refundLimit(p.RunLimit, r)
 				return nil, 0, err
@@ -244,3 +250,40 @@ func activityFeed(p *services.Platform) http.HandlerFunc {
 
 // asRunID casts a path string into a RunId at the trust boundary.
 func asRunID(s string) domain.RunId { return domain.RunId(s) }
+
+// GET /api/workflows/{slug}/node-data — each node's latest output/error.
+func workflowNodeData(p *services.Platform) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		handle(w, func() (any, int, error) {
+			if _, err := requireEditable(p, r, chi.URLParam(r, "slug")); err != nil {
+				return nil, 0, err
+			}
+			data, err := p.Runs.NodeData(chi.URLParam(r, "slug"))
+			return data, http.StatusOK, err
+		})
+	}
+}
+
+// PUT /api/workflows/{slug}/settings — failure handling (error workflow, alerts).
+func updateWorkflowSettings(p *services.Platform) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		handle(w, func() (any, int, error) {
+			body, _ := decodeBody(r)
+			if _, err := requireEditable(p, r, chi.URLParam(r, "slug")); err != nil {
+				return nil, 0, err
+			}
+			str := func(k string) string { v, _ := body[k].(string); return v }
+			if target := str("errorWorkflow"); target != "" {
+				if _, err := requireEditable(p, r, target); err != nil {
+					return nil, 0, err
+				}
+			}
+			summary, err := p.Workflows.UpdateSettings(chi.URLParam(r, "slug"), domain.WorkflowSettings{
+				ErrorWorkflow:     str("errorWorkflow"),
+				AlertEmail:        str("alertEmail"),
+				AlertSlackWebhook: str("alertSlackWebhook"),
+			})
+			return summary, http.StatusOK, err
+		})
+	}
+}

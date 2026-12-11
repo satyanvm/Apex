@@ -28,15 +28,20 @@ API_ADDR="${API_ADDR:-:8090}"                 # API on :8090 — :8080 is taken 
 API_PORT="${API_ADDR##*:}"
 export API_PROXY_TARGET="${API_PROXY_TARGET:-http://localhost:${API_PORT}}"
 export TEMPORAL_HOSTPORT="${TEMPORAL_HOSTPORT:-localhost:7233}"
-export TEMPORAL_TASK_QUEUE="${TEMPORAL_TASK_QUEUE:-agently-reasoner}"
-export PIECES_TASK_QUEUE="${PIECES_TASK_QUEUE:-agently-pieces}"
+# Own task queues: this stack shares Temporal with the original Apex checkout,
+# and a shared queue would let either stack's workers pick up the other's runs.
+export TEMPORAL_TASK_QUEUE="${TEMPORAL_TASK_QUEUE:-workflow-apex-reasoner}"
+export PIECES_TASK_QUEUE="${PIECES_TASK_QUEUE:-workflow-apex-pieces}"
+export WEB_PORT="${WEB_PORT:-3002}"
+# Reuse the agently-* containers (Postgres, Temporal) if the Apex stack started them.
+export COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-agently}"
 
 # Credentials are auto-loaded from .env by the services themselves:
 # GEMINI_API_KEY, MOONSHOT_API_KEY, LANGFUSE_*, BROWSERBASE_* and SMTP_*.
 # Next.js only reads apps/web/.env, so the web's access settings come from here.
 export AGENTLY_API_TOKEN="${AGENTLY_API_TOKEN:-$(env_value AGENTLY_API_TOKEN)}"
 
-API_BIN=/tmp/agently-api
+API_BIN=/tmp/workflow-apex-api
 RUNDIR="$ROOT/.agently"
 LOGS="$RUNDIR/logs"
 mkdir -p "$LOGS"
@@ -55,10 +60,12 @@ stop_one() {
   [ -f "$f" ] && kill "$(cat "$f")" 2>/dev/null
   rm -f "$f"
   case "$n" in
-    api)      pkill -f agently-api 2>/dev/null ;;
-    reasoner) pkill -f "reasoner.worker" 2>/dev/null ;;
-    pieces)   pkill -f "pieces-worker/dist/worker.js" 2>/dev/null ;;
-    web)      pkill -f "next dev" 2>/dev/null ;;
+    # Only this checkout's processes: a bare "reasoner.worker" or "next dev"
+    # pattern would also kill the original Apex stack running beside it.
+    api)      pkill -f "$API_BIN" 2>/dev/null ;;
+    reasoner) pkill -f "$ROOT/apps/reasoner/.venv/bin/python -m reasoner.worker" 2>/dev/null ;;
+    pieces)   pkill -f "$ROOT/apps/pieces-worker/dist/worker.js" 2>/dev/null ;;
+    web)      pkill -f "$ROOT/apps/web/node_modules/.bin/../next/dist/bin/next dev" 2>/dev/null ;;
   esac
   return 0
 }
@@ -94,12 +101,19 @@ pieces_built() { [ -f "$ROOT/apps/pieces-worker/dist/worker.js" ]; }
 start_infra() {
   say "Starting Docker infra (Postgres + Temporal)…"
   docker info >/dev/null 2>&1 || { bad "Docker daemon not running — start it first (colima start)."; return 1; }
-  docker compose up -d >/dev/null 2>&1 || { bad "docker compose up failed"; return 1; }
+  # The original Apex checkout shares these containers. If they're already up,
+  # leave them alone: compose would recreate them because the mount paths differ.
+  if docker ps --format '{{.Names}}' | grep -qx agently-postgres && docker ps --format '{{.Names}}' | grep -qx agently-temporal; then
+    ok "postgres and temporal already running (shared)"
+  else
+    docker compose up -d >/dev/null 2>&1 || { bad "docker compose up failed"; return 1; }
+  fi
   printf "  waiting for Postgres"
   for i in $(seq 1 40); do docker exec agently-postgres pg_isready -U agently >/dev/null 2>&1 && break; printf "."; sleep 1; done
   echo; ok "infra up (postgres :5433, temporal :7233, temporal-ui :8080)"
   # The reasoner refuses to start without Langfuse: every run is traced.
-  docker compose -f docker-compose.langfuse.yml up -d >/dev/null 2>&1 \
+  { docker ps --format '{{.Names}}' | grep -qx agently-langfuse-web \
+      || docker compose -f docker-compose.langfuse.yml up -d >/dev/null 2>&1; } \
     && ok "langfuse up (http://localhost:3001 — dev@agently.local / agently-dev-pw)" \
     || { bad "langfuse compose up failed"; return 1; }
   # Any ollama/<model> (embeddings, planner tiers, reasoner) needs the server
@@ -148,8 +162,8 @@ start_pieces() {
 }
 start_web() {
   API_PROXY_TARGET="$API_PROXY_TARGET" \
-    nohup pnpm --filter @agently/web dev >"$LOGS/web.log" 2>&1 & echo $! >"$(pidfile web)"
-  ok "web      → http://localhost:3000    (pid $!)"
+    PORT="$WEB_PORT" nohup pnpm --filter @agently/web dev >"$LOGS/web.log" 2>&1 & echo $! >"$(pidfile web)"
+  ok "web      → http://localhost:${WEB_PORT}    (pid $!)"
 }
 
 # ---------- commands ----------
@@ -170,7 +184,7 @@ cmd_start() {
   grep -qE '^GEMINI_API_KEY=.+' "$ROOT/.env" 2>/dev/null || say "  ${c_dim}note: GEMINI_API_KEY not set in .env${c_rst}"
   grep -qE '^PLANNER_MODEL=(kimi|moonshot)' "$ROOT/.env" 2>/dev/null && ! grep -qE '^(MOONSHOT|KIMI)_API_KEY=.+' "$ROOT/.env" 2>/dev/null && say "  ${c_dim}note: MOONSHOT_API_KEY not set in .env (needed for the kimi-k3 reduce model)${c_rst}"
   echo
-  say "${c_grn}Agently is up.${c_rst}  UI: http://localhost:3000   Temporal UI: http://localhost:8080"
+  say "${c_grn}Workflow Apex is up.${c_rst}  UI: http://localhost:${WEB_PORT}   Temporal UI: http://localhost:8080"
   say "  logs: pnpm agently:logs   status: pnpm agently:status   stop: pnpm agently:stop"
 }
 

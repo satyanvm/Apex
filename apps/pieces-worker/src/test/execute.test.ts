@@ -380,3 +380,22 @@ test('telegram: MarkdownV2 parse failure is resent once as plain text', async ()
   assert.equal(res.ok, true, JSON.stringify(res));
   assert.deepEqual(sent, [{ token: GOOD_TG_TOKEN, format: 'None' }]);
 });
+
+test('piece that failed to load returns PieceLoadFailed with the load error', async () => {
+  const registry = registryWith(fakePiece());
+  registry.failures.push({
+    packageName: '@activepieces/piece-duckdb',
+    error: 'Error: dlopen(...): Library not loaded: @rpath/libduckdb.dylib',
+  });
+  const exec = makeExecutePiece(registry);
+  const res = await exec({ piece: '@activepieces/piece-duckdb', action: 'query', props: {} });
+  assert.equal(res.ok, false);
+  if (!res.ok) {
+    assert.equal(res.errorType, 'PieceLoadFailed');
+    assert.match(res.error, /piece-duckdb failed to load/);
+    assert.match(res.error, /libduckdb\.dylib/);
+  }
+  // Other pieces in the same registry still run.
+  const ok = await exec({ piece: '@activepieces/piece-fake', action: 'echo', props: { text: 'hi' } });
+  assert.equal(ok.ok, true);
+});

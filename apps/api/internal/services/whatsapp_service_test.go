@@ -129,7 +129,7 @@ func TestWhatsAppConnectRejects(t *testing.T) {
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("err = %v, want %q", err, tc.want)
 			}
-			if n := len(p.Credentials.List()); n != 0 {
+			if n := len(p.Credentials.List(nil)); n != 0 {
 				t.Fatalf("%d credentials stored after a failed connect", n)
 			}
 		})

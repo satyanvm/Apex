@@ -247,12 +247,8 @@ func prefilterPieceClusters(ctx context.Context, cat *Catalog, prompt string, pi
 		ranked = full[:min(topN, len(full))]
 		traceOf(ctx).update(func(t *PlanTrace) { t.PrefilterRanking, t.PrefilterKept = full, len(ranked) })
 	}
-	if len(unscored) > 0 {
-		return nil, fmt.Errorf("piece embedding sidecar has no vectors for %d cluster(s) (%s) — "+
-			"rebuild it: cd apps/pieces-worker && npm run gen:embeddings",
-			len(unscored), truncateStr(strings.Join(unscored, ", "), 200))
-	}
-	return ranked, nil
+	// Older Gemini sidecars contain only piece vectors. Keep unscored clusters visible to the router.
+	return append(ranked, unscored...), nil
 }
 
 // rankPieceClusters is the pure scoring core (separated for tests): dot every

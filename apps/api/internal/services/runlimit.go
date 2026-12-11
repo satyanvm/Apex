@@ -37,10 +37,10 @@ func NewRunLimiter(limit int, now func() time.Time) *RunLimiter {
 	return &RunLimiter{limit: limit, now: now, hits: map[string][]time.Time{}}
 }
 
-// runLimitFromEnv reads RUN_LIMIT_PER_DAY. Unset or unparsable falls back to the
+// runLimitFromEnv reads CLIENT_RUN_LIMIT_PER_DAY. Unset or unparsable falls back to the
 // default rather than removing the cap; 0 turns the limit off.
 func runLimitFromEnv() int {
-	n, err := strconv.Atoi(strings.TrimSpace(os.Getenv("RUN_LIMIT_PER_DAY")))
+	n, err := strconv.Atoi(strings.TrimSpace(os.Getenv("CLIENT_RUN_LIMIT_PER_DAY")))
 	if err != nil || n < 0 {
 		return defaultRunLimitPerDay
 	}

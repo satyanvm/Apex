@@ -150,6 +150,12 @@ Return {"clusters": []} if none apply.`
 		return nil, fmt.Errorf("cluster router picked %d cluster(s), none of them in the offered directory: %s",
 			len(picked), truncateStr(strings.Join(picked, ", "), 200))
 	}
+	available := map[string]bool{}
+	for _, k := range clusterKeys {
+		available[k] = true
+	}
+	selected = pinNamed(selected, namedClusters(prompt, available), max)
+	traceOf(ctx).update(func(t *PlanTrace) { t.Routed = selected })
 	labels := make([]string, 0, len(selected))
 	for _, key := range selected {
 		labels = append(labels, displayCluster(cat.Clusters[key].Label))

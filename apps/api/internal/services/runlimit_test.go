@@ -83,9 +83,9 @@ func TestRunLimitFromEnv(t *testing.T) {
 		{"0", 0},
 		{" 5 ", 5},
 	} {
-		t.Setenv("RUN_LIMIT_PER_DAY", c.value)
+		t.Setenv("CLIENT_RUN_LIMIT_PER_DAY", c.value)
 		if got := runLimitFromEnv(); got != c.want {
-			t.Errorf("RUN_LIMIT_PER_DAY=%q: got %d, want %d", c.value, got, c.want)
+			t.Errorf("CLIENT_RUN_LIMIT_PER_DAY=%q: got %d, want %d", c.value, got, c.want)
 		}
 	}
 }

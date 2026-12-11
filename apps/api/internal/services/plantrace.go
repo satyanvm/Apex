@@ -213,7 +213,7 @@ func EvalCatalog() map[string]EvalNode {
 	cat := LoadCatalog()
 	out := make(map[string]EvalNode, len(cat.ByID))
 	for id, n := range cat.ByID {
-		s := nodeSchema(n)
+		s := nodeSchema(n, nil)
 		out[id] = EvalNode{Cluster: n.Cluster, Kind: n.Kind, Builtin: n.Cluster == "builtin", Schema: s, SchemaChars: len(s)}
 	}
 	return out
@@ -232,7 +232,7 @@ func CompileForEval(ctx context.Context, prompt string, retrievalOnly bool) erro
 		return nil
 	}
 	p := basePlan(prompt, "")
-	nodes, err := authorGraph(ctx, cat, reduceSystemPrompt(cat, selected), prompt, &p)
+	nodes, err := authorGraph(ctx, cat, reduceSystemPrompt(cat, selected, credentialAvailability(ctx)), prompt, &p)
 	if err != nil {
 		return err
 	}

@@ -19,19 +19,19 @@ type Platform struct {
 	Logger      platform.Logger
 	WorkspaceID domain.WorkspaceId
 
-	Workflows     *WorkflowService
-	Agents        *AgentService
-	Runs          *RunService
+	Workflows      *WorkflowService
+	Agents         *AgentService
+	Runs           *RunService
 	ClientRunLimit *RunLimiter
-	Logs          *LogService
-	Browser       *BrowserService
-	Notifications *NotificationService
-	Activity      *ActivityService
-	Stats         *StatsService
-	Integrations  *IntegrationService
-	Credentials   *CredentialService
-	Accounts      *AccountService
-	GoogleSignIn  *GoogleSignIn
+	Logs           *LogService
+	Browser        *BrowserService
+	Notifications  *NotificationService
+	Activity       *ActivityService
+	Stats          *StatsService
+	Integrations   *IntegrationService
+	Credentials    *CredentialService
+	Accounts       *AccountService
+	GoogleSignIn   *GoogleSignIn
 	// Connections links third-party accounts in one click: OAuth2 apps and
 	// Telegram (oauth_connect.go, telegram_connect.go).
 	OAuthConnect *OAuthConnectService
@@ -41,7 +41,9 @@ type Platform struct {
 	// compiles per account. Both per rolling 24 hours.
 	RunLimit     *RateLimiter
 	CompileLimit *RateLimiter
-	WhatsApp      *WhatsAppService
+	WhatsApp     *WhatsAppService
+	Intel        *IntelService
+	Approvals    *ApprovalService
 }
 
 // Options configure platform construction. Tests may provide in-memory
@@ -108,29 +110,33 @@ func NewPlatform(opts Options) *Platform {
 	credentials := NewCredentialService(deps)
 	connectHTTP := &http.Client{Timeout: 20 * time.Second}
 
+	intel := NewIntelService(deps)
+	workflows := NewWorkflowService(deps)
 	return &Platform{
-		Repos:         repos,
-		Bus:           bus,
-		Clock:         clock,
-		Logger:        logger,
-		WorkspaceID:   workspaceID,
-		Workflows:     NewWorkflowService(deps),
-		Agents:        NewAgentService(deps),
-		Runs:          NewRunService(deps, emit, logs),
+		Repos:          repos,
+		Bus:            bus,
+		Clock:          clock,
+		Logger:         logger,
+		WorkspaceID:    workspaceID,
+		Workflows:      workflows,
+		Agents:         NewAgentService(deps),
+		Runs:           NewRunService(deps, emit, logs),
 		ClientRunLimit: NewRunLimiter(runLimitFromEnv(), time.Now),
-		Logs:          logs,
-		Browser:       NewBrowserService(deps, emit),
-		Notifications: NewNotificationService(deps, emit),
-		Activity:      NewActivityService(deps),
-		Stats:         NewStatsService(deps),
-		Integrations:  NewIntegrationService(deps, &http.Client{Timeout: 20 * time.Second}),
-		Credentials:   credentials,
-		Accounts:      NewAccountService(deps),
-		GoogleSignIn:  NewGoogleSignIn(connectHTTP),
-		OAuthConnect:  NewOAuthConnectService(credentials, connectHTTP),
-		Telegram:      NewTelegramConnectService(credentials, logger, &http.Client{Timeout: 40 * time.Second}),
-		RunLimit:      NewRateLimiter(limitFromEnv("RUN_LIMIT_PER_DAY", 20), 24*time.Hour, time.Now),
-		CompileLimit:  NewRateLimiter(limitFromEnv("COMPILE_LIMIT_PER_DAY", 20), 24*time.Hour, time.Now),
-		WhatsApp:      NewWhatsAppService(deps, credentials, &http.Client{Timeout: 20 * time.Second}),
+		Logs:           logs,
+		Browser:        NewBrowserService(deps, emit),
+		Notifications:  NewNotificationService(deps, emit),
+		Activity:       NewActivityService(deps),
+		Stats:          NewStatsService(deps),
+		Integrations:   NewIntegrationService(deps, &http.Client{Timeout: 20 * time.Second}),
+		Credentials:    credentials,
+		Accounts:       NewAccountService(deps),
+		GoogleSignIn:   NewGoogleSignIn(connectHTTP),
+		OAuthConnect:   NewOAuthConnectService(credentials, connectHTTP),
+		Telegram:       NewTelegramConnectService(credentials, logger, &http.Client{Timeout: 40 * time.Second}),
+		RunLimit:       NewRateLimiter(limitFromEnv("RUN_LIMIT_PER_DAY", 20), 24*time.Hour, time.Now),
+		CompileLimit:   NewRateLimiter(limitFromEnv("COMPILE_LIMIT_PER_DAY", 20), 24*time.Hour, time.Now),
+		WhatsApp:       NewWhatsAppService(deps, credentials, &http.Client{Timeout: 20 * time.Second}),
+		Intel:          intel,
+		Approvals:      NewApprovalService(deps, intel),
 	}
 }

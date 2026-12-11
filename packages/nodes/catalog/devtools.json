@@ -4,6 +4,29 @@
   "description": "Source control, issue tracking, CI/CD, deploys, monitoring and package registries.",
   "nodes": [
     {
+      "id": "github.createIssue",
+      "label": "GitHub: Create Issue",
+      "description": "Open a new issue in a GitHub repository via the REST API.",
+      "kind": "action",
+      "runtime": "http",
+      "search": "github issue create open bug ticket report repo",
+      "config": [
+        { "key": "owner", "label": "Owner", "control": "text", "required": true, "placeholder": "octocat", "help": "Repository owner (user or org)" },
+        { "key": "repo", "label": "Repository", "control": "text", "required": true, "placeholder": "hello-world" },
+        { "key": "title", "label": "Title", "control": "text", "required": true },
+        { "key": "body", "label": "Body", "control": "textarea", "required": false, "help": "Issue body (Markdown)" }
+      ],
+      "outputs": ["number", "html_url", "status", "body"],
+      "credentials": [{ "key": "GITHUB_TOKEN", "help": "Personal access token or fine-grained token with Issues: write on the repo" }],
+      "http": {
+        "method": "POST",
+        "url": "https://api.github.com/repos/{{urlencode config.owner}}/{{urlencode config.repo}}/issues",
+        "headers": { "Authorization": "Bearer {{credentials.GITHUB_TOKEN}}", "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "Content-Type": "application/json" },
+        "body": "{\"title\": {{json config.title}}, \"body\": {{json config.body}}}",
+        "outputMap": { "number": "number", "html_url": "html_url" }
+      }
+    },
+    {
       "id": "github.listIssues",
       "label": "GitHub: List Issues",
       "description": "List issues in a GitHub repository, filtered by state.",
@@ -61,6 +84,29 @@
         "method": "GET",
         "url": "https://api.github.com/repos/{{urlencode config.owner}}/{{urlencode config.repo}}/pulls?state={{urlencode config.state}}",
         "headers": { "Authorization": "Bearer {{credentials.GITHUB_TOKEN}}", "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" }
+      }
+    },
+    {
+      "id": "github.createComment",
+      "label": "GitHub: Create Issue Comment",
+      "description": "Add a comment to a GitHub issue or pull request.",
+      "kind": "action",
+      "runtime": "http",
+      "search": "github comment issue pull request reply post discuss",
+      "config": [
+        { "key": "owner", "label": "Owner", "control": "text", "required": true, "placeholder": "octocat" },
+        { "key": "repo", "label": "Repository", "control": "text", "required": true },
+        { "key": "issueNumber", "label": "Issue / PR number", "control": "text", "required": true, "placeholder": "42" },
+        { "key": "commentBody", "label": "Comment", "control": "textarea", "required": true, "help": "Comment text (Markdown)" }
+      ],
+      "outputs": ["id", "html_url", "status", "body"],
+      "credentials": [{ "key": "GITHUB_TOKEN", "help": "Token with Issues: write on the repo" }],
+      "http": {
+        "method": "POST",
+        "url": "https://api.github.com/repos/{{urlencode config.owner}}/{{urlencode config.repo}}/issues/{{urlencode config.issueNumber}}/comments",
+        "headers": { "Authorization": "Bearer {{credentials.GITHUB_TOKEN}}", "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "Content-Type": "application/json" },
+        "body": "{\"body\": {{json config.commentBody}}}",
+        "outputMap": { "id": "id", "html_url": "html_url" }
       }
     },
     {
@@ -166,6 +212,28 @@
       }
     },
     {
+      "id": "gitlab.createIssue",
+      "label": "GitLab: Create Issue",
+      "description": "Open a new issue in a GitLab project via the REST API v4.",
+      "kind": "action",
+      "runtime": "http",
+      "search": "gitlab issue create open bug ticket project report",
+      "config": [
+        { "key": "projectId", "label": "Project", "control": "text", "required": true, "placeholder": "group/project", "help": "Numeric project ID or full path (e.g. group/project)" },
+        { "key": "title", "label": "Title", "control": "text", "required": true },
+        { "key": "description", "label": "Description", "control": "textarea", "required": false, "help": "Issue description (Markdown)" }
+      ],
+      "outputs": ["iid", "web_url", "status", "body"],
+      "credentials": [{ "key": "GITLAB_TOKEN", "help": "Personal access token with api scope (gitlab.com)" }],
+      "http": {
+        "method": "POST",
+        "url": "https://gitlab.com/api/v4/projects/{{urlencode config.projectId}}/issues",
+        "headers": { "PRIVATE-TOKEN": "{{credentials.GITLAB_TOKEN}}", "Content-Type": "application/json" },
+        "body": "{\"title\": {{json config.title}}, \"description\": {{json config.description}}}",
+        "outputMap": { "iid": "iid", "web_url": "web_url" }
+      }
+    },
+    {
       "id": "gitlab.listMergeRequests",
       "label": "GitLab: List Merge Requests",
       "description": "List merge requests in a GitLab project, filtered by state.",
@@ -182,6 +250,79 @@
         "method": "GET",
         "url": "https://gitlab.com/api/v4/projects/{{urlencode config.projectId}}/merge_requests?state={{urlencode config.state}}",
         "headers": { "PRIVATE-TOKEN": "{{credentials.GITLAB_TOKEN}}" }
+      }
+    },
+    {
+      "id": "jira.createIssue",
+      "label": "Jira: Create Issue",
+      "description": "Create an issue in Jira Cloud via the REST API v3.",
+      "kind": "action",
+      "runtime": "http",
+      "search": "jira issue create ticket task bug story atlassian project",
+      "config": [
+        { "key": "siteUrl", "label": "Site URL", "control": "text", "required": true, "placeholder": "https://your-domain.atlassian.net", "help": "Your Jira Cloud base URL, no trailing slash" },
+        { "key": "projectKey", "label": "Project key", "control": "text", "required": true, "placeholder": "ENG" },
+        { "key": "issueType", "label": "Issue type", "control": "text", "required": true, "placeholder": "Task", "help": "Issue type name, e.g. Task, Bug, Story" },
+        { "key": "summary", "label": "Summary", "control": "text", "required": true },
+        { "key": "description", "label": "Description", "control": "textarea", "required": true, "help": "Plain-text description (wrapped into Atlassian Document Format)" }
+      ],
+      "outputs": ["id", "key", "self", "status", "body"],
+      "credentials": [
+        { "key": "JIRA_EMAIL", "help": "Atlassian account email" },
+        { "key": "JIRA_API_TOKEN", "help": "API token from id.atlassian.com/manage-profile/security/api-tokens" }
+      ],
+      "http": {
+        "method": "POST",
+        "url": "{{config.siteUrl}}/rest/api/3/issue",
+        "auth": { "type": "basic", "username": "{{credentials.JIRA_EMAIL}}", "password": "{{credentials.JIRA_API_TOKEN}}" },
+        "headers": { "Content-Type": "application/json" },
+        "body": "{\"fields\": {\"project\": {\"key\": {{json config.projectKey}}}, \"issuetype\": {\"name\": {{json config.issueType}}}, \"summary\": {{json config.summary}}, \"description\": {\"type\": \"doc\", \"version\": 1, \"content\": [{\"type\": \"paragraph\", \"content\": [{\"type\": \"text\", \"text\": {{json config.description}}}]}]}}}",
+        "outputMap": { "id": "id", "key": "key", "self": "self" }
+      }
+    },
+    {
+      "id": "jira.searchJql",
+      "label": "Jira: Search Issues (JQL)",
+      "description": "Search Jira Cloud issues with a JQL query via the enhanced search API.",
+      "kind": "action",
+      "runtime": "http",
+      "search": "jira search jql query issues filter find atlassian list",
+      "config": [
+        { "key": "siteUrl", "label": "Site URL", "control": "text", "required": true, "placeholder": "https://your-domain.atlassian.net", "help": "Your Jira Cloud base URL, no trailing slash" },
+        { "key": "jql", "label": "JQL", "control": "textarea", "required": true, "placeholder": "project = ENG AND status = \"In Progress\" ORDER BY created DESC" },
+        { "key": "maxResults", "label": "Max results", "control": "text", "required": true, "placeholder": "20" }
+      ],
+      "outputs": ["status", "body"],
+      "credentials": [
+        { "key": "JIRA_EMAIL", "help": "Atlassian account email" },
+        { "key": "JIRA_API_TOKEN", "help": "API token from id.atlassian.com/manage-profile/security/api-tokens" }
+      ],
+      "http": {
+        "method": "GET",
+        "url": "{{config.siteUrl}}/rest/api/3/search/jql?jql={{urlencode config.jql}}&maxResults={{urlencode config.maxResults}}&fields=summary,status,assignee,priority",
+        "auth": { "type": "basic", "username": "{{credentials.JIRA_EMAIL}}", "password": "{{credentials.JIRA_API_TOKEN}}" }
+      }
+    },
+    {
+      "id": "linear.createIssue",
+      "label": "Linear: Create Issue",
+      "description": "Create an issue in Linear via the GraphQL API.",
+      "kind": "action",
+      "runtime": "http",
+      "search": "linear issue create ticket task graphql team tracker",
+      "config": [
+        { "key": "teamId", "label": "Team ID", "control": "text", "required": true, "help": "Linear team UUID (query the teams { nodes { id name } } GraphQL field to find it)" },
+        { "key": "title", "label": "Title", "control": "text", "required": true },
+        { "key": "description", "label": "Description", "control": "textarea", "required": false, "help": "Issue description (Markdown)" }
+      ],
+      "outputs": ["success", "identifier", "url", "status", "body"],
+      "credentials": [{ "key": "LINEAR_API_KEY", "help": "Personal API key (lin_api_…) from Linear Settings → Security & access; sent as-is in the Authorization header" }],
+      "http": {
+        "method": "POST",
+        "url": "https://api.linear.app/graphql",
+        "headers": { "Authorization": "{{credentials.LINEAR_API_KEY}}", "Content-Type": "application/json" },
+        "body": "{\"query\": \"mutation($input: IssueCreateInput!) { issueCreate(input: $input) { success issue { id identifier url } } }\", \"variables\": {\"input\": {\"teamId\": {{json config.teamId}}, \"title\": {{json config.title}}, \"description\": {{json config.description}}}}}",
+        "outputMap": { "success": "data.issueCreate.success", "identifier": "data.issueCreate.issue.identifier", "url": "data.issueCreate.issue.url" }
       }
     },
     {

@@ -12,7 +12,7 @@ import { PENDING_PROMPT_KEY } from "@/lib/auth";
 import type { AgentRole } from "@/lib/types";
 
 const EXAMPLE =
-  "Every morning, pull the latest AI research papers from arXiv, hot posts from Reddit r/MachineLearning, and top AI stories from Hacker News and Google News. Summarize the highlights and email me a digest at you@gmail.com.";
+  "Every morning, read new support emails, draft a reply to each from our help docs, and send the drafts to Priya to approve before they go out.";
 
 /**
  * The "prompt → workflow" composer. You describe what you want in plain English; we
@@ -93,11 +93,10 @@ export function CreateWorkflowDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange} className="max-w-[620px]">
       <DialogHeader
-        title="New workflow from a prompt"
-        subtitle="Describe the agent crew you want. We compile it into a runnable graph."
+        title="New workflow"
+        subtitle="Describe what should happen, when, and who approves it. We compile it into a graph you can edit."
         onClose={() => onOpenChange(false)}
       />
-
       <div className="space-y-4 px-5 py-4">
         <div>
           <textarea

@@ -111,6 +111,84 @@ export function makeDbCredentialResolver(databaseUrl: string | undefined): Crede
   };
 }
 
+/* ---------------------------- OAuth token refresh ---------------------------- */
+
+/**
+ * Sign-in credentials (apps/api oauth_service.go) store `expires_at` (unix
+ * seconds), `refresh_token` and `token_url`. When the access token is expired
+ * or about to be, swap the refresh token for a fresh one before the piece runs.
+ * Refreshed tokens are cached in memory per credential id (the stored row is
+ * sealed by the API and stays untouched); a failed refresh falls back to the
+ * stored token so the provider's own 401 surfaces as the run error.
+ */
+export function makeOAuthRefresher(
+  doFetch: typeof fetch = fetch,
+  env: NodeJS.ProcessEnv = process.env,
+  now: () => number = () => Date.now() / 1000,
+) {
+  const cache = new Map<string, { access_token: string; expires_at: number; extra: Record<string, unknown> }>();
+  return async (id: string, type: string, data: Record<string, unknown>): Promise<Record<string, unknown>> => {
+    const expiresAt = Number(data.expires_at ?? 0);
+    const refreshToken = typeof data.refresh_token === 'string' ? data.refresh_token : '';
+    const tokenUrl = typeof data.token_url === 'string' ? data.token_url : '';
+    if (!expiresAt || !refreshToken || !tokenUrl) return data;
+
+    const cached = cache.get(id);
+    if (cached && cached.expires_at - 60 > now()) {
+      return { ...data, ...cached.extra, access_token: cached.access_token, expires_at: cached.expires_at };
+    }
+    if (expiresAt - 60 > now()) return data;
+
+    const [clientId, clientSecret] = oauthClient(type, env);
+    if (!clientId || !clientSecret) return data;
+    const form = new URLSearchParams({ grant_type: 'refresh_token', refresh_token: refreshToken });
+    const headers: Record<string, string> = {
+      'content-type': 'application/x-www-form-urlencoded',
+      accept: 'application/json',
+    };
+    if (data.authorization_method === 'header') {
+      headers.authorization = 'Basic ' + Buffer.from(`${clientId}:${clientSecret}`).toString('base64');
+    } else {
+      form.set('client_id', clientId);
+      form.set('client_secret', clientSecret);
+    }
+    try {
+      const res = await doFetch(tokenUrl, { method: 'POST', headers, body: form.toString() });
+      if (!res.ok) return data;
+      const tok = (await res.json()) as Record<string, unknown>;
+      const access = typeof tok.access_token === 'string' ? tok.access_token : '';
+      if (!access) return data;
+      const entry = {
+        access_token: access,
+        expires_at: now() + Number(tok.expires_in ?? 3600),
+        // Providers that rotate refresh tokens hand back a new one.
+        extra: typeof tok.refresh_token === 'string' ? { refresh_token: tok.refresh_token } : {},
+      };
+      cache.set(id, entry);
+      return { ...data, ...entry.extra, access_token: entry.access_token, expires_at: entry.expires_at };
+    } catch {
+      return data;
+    }
+  };
+}
+
+/** Same env naming as the API: pieces.google-sheets → OAUTH_GOOGLE_SHEETS_CLIENT_ID. */
+export function oauthClient(type: string, env: NodeJS.ProcessEnv = process.env): [string, string] {
+  const slug = type.replace(/^pieces\./, '');
+  const key = slug.toUpperCase().replace(/[-.]/g, '_');
+  let id = env[`OAUTH_${key}_CLIENT_ID`] ?? '';
+  let secret = env[`OAUTH_${key}_CLIENT_SECRET`] ?? '';
+  // One Google / Microsoft app covers every product in the family (apps/api oauth_apps.go).
+  if ((!id || !secret) && (slug.startsWith('google') || slug === 'gmail' || slug === 'youtube')) {
+    id = env.GOOGLE_CLIENT_ID ?? '';
+    secret = env.GOOGLE_CLIENT_SECRET ?? '';
+  } else if ((!id || !secret) && slug.startsWith('microsoft')) {
+    id = env.MICROSOFT_CLIENT_ID ?? '';
+    secret = env.MICROSOFT_CLIENT_SECRET ?? '';
+  }
+  return [id, secret];
+}
+
 /**
  * Decrypt a credentials.data value sealed by the API (platform/secretbox.go):
  * `{"$enc": "v1:<base64(nonce || ciphertext || tag)>"}` under AES-256-GCM with

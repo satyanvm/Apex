@@ -45,6 +45,8 @@ func NewRouter(p *services.Platform) chi.Router {
 		r.Get("/workflows/{slug}", getWorkflow(p))
 		r.Get("/workflows/{slug}/graph", graphWorkflow(p))
 		r.Put("/workflows/{slug}/graph", saveWorkflowGraph(p))
+		r.Get("/workflows/{slug}/node-data", workflowNodeData(p))
+		r.Put("/workflows/{slug}/settings", updateWorkflowSettings(p))
 		r.Post("/workflows/{slug}/runs", launchRun(p))
 		// Run preflight: which accounts the graph still needs, and a one-step
 		// "use this credential on every node that needs it".
@@ -84,6 +86,12 @@ func NewRouter(p *services.Platform) chi.Router {
 		r.Post("/credentials", createCredential(p))
 		r.Put("/credentials/{id}", updateCredential(p))
 		r.Delete("/credentials/{id}", deleteCredential(p))
+
+		// Approvals: drafts waiting for a person (services/approval_service.go).
+		r.Get("/approvals", listApprovals(p))
+		r.Get("/approvals/{id}", getApproval(p))
+		r.Get("/approvals/{id}/history", approvalHistory(p))
+		r.Post("/approvals/{id}/decision", decideApproval(p))
 
 		// Dynamic-prop options for pieces.* nodes (proxied to the pieces worker).
 		r.Post("/pieces/options", piecesOptions(p))

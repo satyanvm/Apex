@@ -1,5 +1,113 @@
 [
  {
+  "id": "openai.chatCompletion",
+  "label": "OpenAI: Chat Completion",
+  "description": "Generate a chat completion via the OpenAI Chat Completions API.",
+  "kind": "action",
+  "runtime": "http",
+  "cluster": "ai-ml",
+  "clusterLabel": "AI & ML",
+  "config": [
+   {
+    "key": "model",
+    "label": "Model",
+    "control": "select",
+    "required": true,
+    "options": [
+     "gpt-4o-mini",
+     "gpt-4o",
+     "gpt-4.1",
+     "gpt-4.1-mini"
+    ]
+   },
+   {
+    "key": "prompt",
+    "label": "Prompt",
+    "control": "textarea",
+    "required": true
+   }
+  ],
+  "credentials": [
+   "OPENAI_API_KEY"
+  ],
+  "credentialType": "openai"
+ },
+ {
+  "id": "openai.createEmbedding",
+  "label": "OpenAI: Create Embedding",
+  "description": "Create a vector embedding for a text via the OpenAI Embeddings API.",
+  "kind": "action",
+  "runtime": "http",
+  "cluster": "ai-ml",
+  "clusterLabel": "AI & ML",
+  "config": [
+   {
+    "key": "model",
+    "label": "Model",
+    "control": "select",
+    "required": true,
+    "options": [
+     "text-embedding-3-small",
+     "text-embedding-3-large",
+     "text-embedding-ada-002"
+    ]
+   },
+   {
+    "key": "input",
+    "label": "Input text",
+    "control": "textarea",
+    "required": true
+   }
+  ],
+  "credentials": [
+   "OPENAI_API_KEY"
+  ],
+  "credentialType": "openai"
+ },
+ {
+  "id": "openai.generateImage",
+  "label": "OpenAI: Generate Image",
+  "description": "Generate an image from a text prompt via the OpenAI Images API (DALL·E).",
+  "kind": "action",
+  "runtime": "http",
+  "cluster": "ai-ml",
+  "clusterLabel": "AI & ML",
+  "config": [
+   {
+    "key": "model",
+    "label": "Model",
+    "control": "select",
+    "required": true,
+    "options": [
+     "dall-e-3",
+     "dall-e-2"
+    ]
+   },
+   {
+    "key": "prompt",
+    "label": "Prompt",
+    "control": "textarea",
+    "required": true
+   },
+   {
+    "key": "size",
+    "label": "Size",
+    "control": "select",
+    "required": true,
+    "options": [
+     "1024x1024",
+     "1792x1024",
+     "1024x1792"
+    ],
+    "help": "1792-px sizes are dall-e-3 only; dall-e-2 supports 1024x1024"
+   }
+  ],
+  "credentials": [
+   "OPENAI_API_KEY"
+  ],
+  "credentialType": "openai"
+ },
+ {
   "id": "anthropic.createMessage",
   "label": "Anthropic: Create Message",
   "description": "Generate a response from a Claude model via the Anthropic Messages API.",
@@ -151,6 +259,86 @@
   "credentialType": "replicate"
  },
  {
+  "id": "elevenlabs.textToSpeech",
+  "label": "ElevenLabs: Text to Speech",
+  "description": "Convert text to spoken audio via the ElevenLabs TTS API. Response body is binary audio (MPEG).",
+  "kind": "action",
+  "runtime": "http",
+  "cluster": "ai-ml",
+  "clusterLabel": "AI & ML",
+  "config": [
+   {
+    "key": "voiceId",
+    "label": "Voice ID",
+    "control": "text",
+    "required": true,
+    "placeholder": "21m00Tcm4TlvDq8ikWAM",
+    "help": "Voice ID from your ElevenLabs voice library"
+   },
+   {
+    "key": "text",
+    "label": "Text",
+    "control": "textarea",
+    "required": true
+   },
+   {
+    "key": "modelId",
+    "label": "Model",
+    "control": "select",
+    "required": true,
+    "options": [
+     "eleven_multilingual_v2",
+     "eleven_turbo_v2_5",
+     "eleven_flash_v2_5"
+    ]
+   }
+  ],
+  "credentials": [
+   "ELEVENLABS_API_KEY"
+  ],
+  "credentialType": "elevenlabs"
+ },
+ {
+  "id": "deepl.translate",
+  "label": "DeepL: Translate Text",
+  "description": "Translate text via the DeepL API v2 (form-encoded).",
+  "kind": "action",
+  "runtime": "http",
+  "cluster": "ai-ml",
+  "clusterLabel": "AI & ML",
+  "config": [
+   {
+    "key": "apiBase",
+    "label": "API host",
+    "control": "select",
+    "required": true,
+    "options": [
+     "https://api-free.deepl.com",
+     "https://api.deepl.com"
+    ],
+    "help": "Free-plan keys (ending :fx) use api-free.deepl.com"
+   },
+   {
+    "key": "text",
+    "label": "Text",
+    "control": "textarea",
+    "required": true
+   },
+   {
+    "key": "targetLang",
+    "label": "Target language",
+    "control": "text",
+    "required": true,
+    "placeholder": "EN-US",
+    "help": "Target language code, e.g. DE, FR, EN-US, JA"
+   }
+  ],
+  "credentials": [
+   "DEEPL_API_KEY"
+  ],
+  "credentialType": "deepl"
+ },
+ {
   "id": "libretranslate.translate",
   "label": "LibreTranslate: Translate Text",
   "description": "Translate text via a LibreTranslate instance (open source; self-hosted instances are keyless).",
@@ -290,6 +478,37 @@
   "credentialType": "voyage"
  },
  {
+  "id": "groq.chatCompletion",
+  "label": "Groq: Chat Completion",
+  "description": "Fast chat completion via Groq's OpenAI-compatible Chat Completions API.",
+  "kind": "action",
+  "runtime": "http",
+  "cluster": "ai-ml",
+  "clusterLabel": "AI & ML",
+  "config": [
+   {
+    "key": "model",
+    "label": "Model",
+    "control": "select",
+    "required": true,
+    "options": [
+     "llama-3.3-70b-versatile",
+     "llama-3.1-8b-instant"
+    ]
+   },
+   {
+    "key": "prompt",
+    "label": "Prompt",
+    "control": "textarea",
+    "required": true
+   }
+  ],
+  "credentials": [
+   "GROQ_API_KEY"
+  ],
+  "credentialType": "groq"
+ },
+ {
   "id": "openrouter.chatCompletion",
   "label": "OpenRouter: Chat Completion",
   "description": "Chat completion through OpenRouter's unified, OpenAI-compatible API over hundreds of models.",
@@ -319,6 +538,50 @@
   "credentialType": "openrouter"
  },
  {
+  "id": "github.createGist",
+  "label": "GitHub: Create Gist",
+  "description": "Create a gist (single file) via the GitHub REST API.",
+  "kind": "action",
+  "runtime": "http",
+  "cluster": "cloud-storage",
+  "clusterLabel": "Cloud & Storage",
+  "config": [
+   {
+    "key": "filename",
+    "label": "Filename",
+    "control": "text",
+    "required": true,
+    "placeholder": "notes.md"
+   },
+   {
+    "key": "content",
+    "label": "File content",
+    "control": "textarea",
+    "required": true
+   },
+   {
+    "key": "description",
+    "label": "Description",
+    "control": "text"
+   },
+   {
+    "key": "public",
+    "label": "Public",
+    "control": "select",
+    "required": true,
+    "options": [
+     "true",
+     "false"
+    ],
+    "help": "true for a public gist, false for a secret one"
+   }
+  ],
+  "credentials": [
+   "GITHUB_TOKEN"
+  ],
+  "credentialType": "github"
+ },
+ {
   "id": "github.getGist",
   "label": "GitHub: Get Gist",
   "description": "Fetch a gist (metadata and file contents) by ID via the GitHub REST API.",
@@ -339,6 +602,169 @@
    "GITHUB_TOKEN"
   ],
   "credentialType": "github"
+ },
+ {
+  "id": "dropbox.uploadFile",
+  "label": "Dropbox: Upload File",
+  "description": "Upload text content to a file in Dropbox via /2/files/upload (content endpoint, Dropbox-API-Arg header + octet-stream body).",
+  "kind": "action",
+  "runtime": "http",
+  "cluster": "cloud-storage",
+  "clusterLabel": "Cloud & Storage",
+  "config": [
+   {
+    "key": "path",
+    "label": "Path",
+    "control": "text",
+    "required": true,
+    "placeholder": "/reports/summary.txt",
+    "help": "Destination path in Dropbox, starting with /"
+   },
+   {
+    "key": "content",
+    "label": "File content",
+    "control": "textarea",
+    "required": true,
+    "help": "Text content to upload as the file body"
+   }
+  ],
+  "credentials": [
+   "DROPBOX_ACCESS_TOKEN"
+  ],
+  "credentialType": "dropbox"
+ },
+ {
+  "id": "dropbox.listFolder",
+  "label": "Dropbox: List Folder",
+  "description": "List the contents of a Dropbox folder via /2/files/list_folder.",
+  "kind": "action",
+  "runtime": "http",
+  "cluster": "cloud-storage",
+  "clusterLabel": "Cloud & Storage",
+  "config": [
+   {
+    "key": "path",
+    "label": "Folder path",
+    "control": "text",
+    "placeholder": "/reports",
+    "help": "Folder path starting with /; leave empty for the root folder"
+   }
+  ],
+  "credentials": [
+   "DROPBOX_ACCESS_TOKEN"
+  ],
+  "credentialType": "dropbox"
+ },
+ {
+  "id": "dropbox.downloadFile",
+  "label": "Dropbox: Download File",
+  "description": "Download a file's contents from Dropbox via /2/files/download (content endpoint; raw file bytes returned in body).",
+  "kind": "action",
+  "runtime": "http",
+  "cluster": "cloud-storage",
+  "clusterLabel": "Cloud & Storage",
+  "config": [
+   {
+    "key": "path",
+    "label": "Path",
+    "control": "text",
+    "required": true,
+    "placeholder": "/reports/summary.txt"
+   }
+  ],
+  "credentials": [
+   "DROPBOX_ACCESS_TOKEN"
+  ],
+  "credentialType": "dropbox"
+ },
+ {
+  "id": "gdrive.listFiles",
+  "label": "Google Drive: List Files",
+  "description": "List files in Google Drive via the Drive v3 API, optionally filtered by a query.",
+  "kind": "action",
+  "runtime": "http",
+  "cluster": "cloud-storage",
+  "clusterLabel": "Cloud & Storage",
+  "config": [
+   {
+    "key": "query",
+    "label": "Query",
+    "control": "text",
+    "placeholder": "name contains 'report'",
+    "help": "Drive search query (q parameter); leave empty to list all accessible files"
+   }
+  ],
+  "credentials": [
+   "GOOGLE_OAUTH_TOKEN"
+  ],
+  "credentialType": "gdrive"
+ },
+ {
+  "id": "gdrive.getFileMetadata",
+  "label": "Google Drive: Get File Metadata",
+  "description": "Look up a file or folder by ID and return its core metadata fields.",
+  "kind": "action",
+  "runtime": "http",
+  "cluster": "cloud-storage",
+  "clusterLabel": "Cloud & Storage",
+  "config": [
+   {
+    "key": "fileId",
+    "label": "File or Folder ID",
+    "control": "text",
+    "required": true,
+    "placeholder": "1a2B3c4D5e…",
+    "help": "Found in the Drive URL of the file or folder"
+   }
+  ],
+  "credentials": [
+   "GOOGLE_OAUTH_TOKEN"
+  ],
+  "credentialType": "gdrive"
+ },
+ {
+  "id": "supabase.uploadObject",
+  "label": "Supabase Storage: Upload Object",
+  "description": "Upload text content to a Supabase Storage bucket via the Storage API.",
+  "kind": "action",
+  "runtime": "http",
+  "cluster": "cloud-storage",
+  "clusterLabel": "Cloud & Storage",
+  "config": [
+   {
+    "key": "projectUrl",
+    "label": "Project URL",
+    "control": "text",
+    "required": true,
+    "placeholder": "https://xyzcompany.supabase.co",
+    "help": "Your Supabase project URL (no trailing slash)"
+   },
+   {
+    "key": "bucket",
+    "label": "Bucket",
+    "control": "text",
+    "required": true,
+    "placeholder": "avatars"
+   },
+   {
+    "key": "path",
+    "label": "Object path",
+    "control": "text",
+    "required": true,
+    "placeholder": "reports/summary.txt"
+   },
+   {
+    "key": "content",
+    "label": "Content",
+    "control": "textarea",
+    "required": true,
+    "help": "Text content to store as the object body"
+   }
+  ],
+  "credentials": [
+   "SUPABASE_SERVICE_KEY"
+  ],
+  "credentialType": "supabase"
  },
  {
   "id": "supabase.listObjects",
@@ -370,6 +796,89 @@
     "control": "text",
     "placeholder": "reports/",
     "help": "Folder prefix to list; leave empty for the bucket root"
+   }
+  ],
+  "credentials": [
+   "SUPABASE_SERVICE_KEY"
+  ],
+  "credentialType": "supabase"
+ },
+ {
+  "id": "supabase.selectRows",
+  "label": "Supabase: Select Rows",
+  "description": "Query rows from a Supabase Postgres table via the PostgREST /rest/v1 API.",
+  "kind": "action",
+  "runtime": "http",
+  "cluster": "cloud-storage",
+  "clusterLabel": "Cloud & Storage",
+  "config": [
+   {
+    "key": "projectUrl",
+    "label": "Project URL",
+    "control": "text",
+    "required": true,
+    "placeholder": "https://xyzcompany.supabase.co",
+    "help": "Your Supabase project URL (no trailing slash)"
+   },
+   {
+    "key": "table",
+    "label": "Table",
+    "control": "text",
+    "required": true,
+    "placeholder": "todos"
+   },
+   {
+    "key": "select",
+    "label": "Columns",
+    "control": "text",
+    "required": true,
+    "placeholder": "*",
+    "help": "PostgREST select list, e.g. * or id,name,created_at"
+   },
+   {
+    "key": "filter",
+    "label": "Filter",
+    "control": "text",
+    "placeholder": "status=eq.done",
+    "help": "Optional PostgREST filter query string, e.g. id=eq.1 or status=eq.done&limit=10 (appended verbatim)"
+   }
+  ],
+  "credentials": [
+   "SUPABASE_SERVICE_KEY"
+  ],
+  "credentialType": "supabase"
+ },
+ {
+  "id": "supabase.insertRow",
+  "label": "Supabase: Insert Row",
+  "description": "Insert a row into a Supabase Postgres table via the PostgREST /rest/v1 API.",
+  "kind": "action",
+  "runtime": "http",
+  "cluster": "cloud-storage",
+  "clusterLabel": "Cloud & Storage",
+  "config": [
+   {
+    "key": "projectUrl",
+    "label": "Project URL",
+    "control": "text",
+    "required": true,
+    "placeholder": "https://xyzcompany.supabase.co",
+    "help": "Your Supabase project URL (no trailing slash)"
+   },
+   {
+    "key": "table",
+    "label": "Table",
+    "control": "text",
+    "required": true,
+    "placeholder": "todos"
+   },
+   {
+    "key": "row",
+    "label": "Row (JSON)",
+    "control": "textarea",
+    "required": true,
+    "placeholder": "{\"task\": \"buy milk\", \"done\": false}",
+    "help": "A JSON object of column values, sent verbatim as the request body"
    }
   ],
   "credentials": [
@@ -515,6 +1024,36 @@
   "credentialType": "stripe"
  },
  {
+  "id": "stripe.createPaymentLink",
+  "label": "Stripe: Create Payment Link",
+  "description": "Create a shareable payment link for an existing Stripe Price.",
+  "kind": "action",
+  "runtime": "http",
+  "cluster": "commerce-finance",
+  "clusterLabel": "Commerce & Finance",
+  "config": [
+   {
+    "key": "priceId",
+    "label": "Price ID",
+    "control": "text",
+    "required": true,
+    "placeholder": "price_1ABC…",
+    "help": "ID of an existing Stripe Price object"
+   },
+   {
+    "key": "quantity",
+    "label": "Quantity",
+    "control": "text",
+    "required": true,
+    "placeholder": "1"
+   }
+  ],
+  "credentials": [
+   "STRIPE_SECRET_KEY"
+  ],
+  "credentialType": "stripe"
+ },
+ {
   "id": "stripe.listCustomers",
   "label": "Stripe: List Customers",
   "description": "List customers on your Stripe account.",
@@ -574,6 +1113,36 @@
     "required": true,
     "placeholder": "50",
     "help": "Number of orders to return (1-250)"
+   }
+  ],
+  "credentials": [
+   "SHOPIFY_ACCESS_TOKEN"
+  ],
+  "credentialType": "shopify"
+ },
+ {
+  "id": "shopify.listProducts",
+  "label": "Shopify: List Products",
+  "description": "List products from a Shopify store via the Admin REST API.",
+  "kind": "action",
+  "runtime": "http",
+  "cluster": "commerce-finance",
+  "clusterLabel": "Commerce & Finance",
+  "config": [
+   {
+    "key": "shopDomain",
+    "label": "Shop domain",
+    "control": "text",
+    "required": true,
+    "placeholder": "your-store.myshopify.com"
+   },
+   {
+    "key": "limit",
+    "label": "Limit",
+    "control": "text",
+    "required": true,
+    "placeholder": "50",
+    "help": "Number of products to return (1-250)"
    }
   ],
   "credentials": [
@@ -847,6 +1416,35 @@
   "credentials": []
  },
  {
+  "id": "slack.sendMessage",
+  "label": "Slack: Send Message",
+  "description": "Post a message to a Slack channel via the Web API.",
+  "kind": "action",
+  "runtime": "http",
+  "cluster": "communication",
+  "clusterLabel": "Communication",
+  "config": [
+   {
+    "key": "channel",
+    "label": "Channel",
+    "control": "text",
+    "required": true,
+    "placeholder": "#general",
+    "help": "Channel name or ID"
+   },
+   {
+    "key": "text",
+    "label": "Message",
+    "control": "textarea",
+    "required": true
+   }
+  ],
+  "credentials": [
+   "SLACK_BOT_TOKEN"
+  ],
+  "credentialType": "slack"
+ },
+ {
   "id": "slack.webhookPost",
   "label": "Slack: Incoming Webhook",
   "description": "Post a message to Slack via an incoming webhook URL (no bot token needed).",
@@ -902,6 +1500,158 @@
   "credentials": []
  },
  {
+  "id": "telegram.sendMessage",
+  "label": "Telegram: Send Message",
+  "description": "Send a message to a Telegram chat via the Bot API.",
+  "kind": "action",
+  "runtime": "http",
+  "cluster": "communication",
+  "clusterLabel": "Communication",
+  "config": [
+   {
+    "key": "chatId",
+    "label": "Chat ID",
+    "control": "text",
+    "required": true,
+    "help": "Target chat/channel ID (e.g. @channelname or numeric ID)"
+   },
+   {
+    "key": "text",
+    "label": "Message",
+    "control": "textarea",
+    "required": true
+   }
+  ],
+  "credentials": [
+   "TELEGRAM_BOT_TOKEN"
+  ],
+  "credentialType": "telegram"
+ },
+ {
+  "id": "twilio.sendSms",
+  "label": "Twilio: Send SMS",
+  "description": "Send an SMS text message via the Twilio API.",
+  "kind": "action",
+  "runtime": "http",
+  "cluster": "communication",
+  "clusterLabel": "Communication",
+  "config": [
+   {
+    "key": "to",
+    "label": "To",
+    "control": "text",
+    "required": true,
+    "placeholder": "+15551234567"
+   },
+   {
+    "key": "from",
+    "label": "From",
+    "control": "text",
+    "required": true,
+    "placeholder": "+15559876543",
+    "help": "Your Twilio phone number"
+   },
+   {
+    "key": "body",
+    "label": "Message",
+    "control": "textarea",
+    "required": true
+   }
+  ],
+  "credentials": [
+   "TWILIO_ACCOUNT_SID",
+   "TWILIO_AUTH_TOKEN"
+  ],
+  "credentialType": "twilio"
+ },
+ {
+  "id": "sendgrid.sendEmail",
+  "label": "SendGrid: Send Email",
+  "description": "Send a transactional email via the SendGrid v3 API.",
+  "kind": "action",
+  "runtime": "http",
+  "cluster": "communication",
+  "clusterLabel": "Communication",
+  "config": [
+   {
+    "key": "to",
+    "label": "To",
+    "control": "text",
+    "required": true,
+    "placeholder": "user@example.com"
+   },
+   {
+    "key": "from",
+    "label": "From",
+    "control": "text",
+    "required": true,
+    "help": "A verified sender address"
+   },
+   {
+    "key": "subject",
+    "label": "Subject",
+    "control": "text",
+    "required": true
+   },
+   {
+    "key": "text",
+    "label": "Body",
+    "control": "textarea",
+    "required": true
+   }
+  ],
+  "credentials": [
+   "SENDGRID_API_KEY"
+  ],
+  "credentialType": "sendgrid"
+ },
+ {
+  "id": "mailgun.sendEmail",
+  "label": "Mailgun: Send Email",
+  "description": "Send an email via the Mailgun API.",
+  "kind": "action",
+  "runtime": "http",
+  "cluster": "communication",
+  "clusterLabel": "Communication",
+  "config": [
+   {
+    "key": "domain",
+    "label": "Mailgun domain",
+    "control": "text",
+    "required": true,
+    "placeholder": "mg.example.com"
+   },
+   {
+    "key": "to",
+    "label": "To",
+    "control": "text",
+    "required": true
+   },
+   {
+    "key": "from",
+    "label": "From",
+    "control": "text",
+    "required": true
+   },
+   {
+    "key": "subject",
+    "label": "Subject",
+    "control": "text",
+    "required": true
+   },
+   {
+    "key": "text",
+    "label": "Body",
+    "control": "textarea",
+    "required": true
+   }
+  ],
+  "credentials": [
+   "MAILGUN_API_KEY"
+  ],
+  "credentialType": "mailgun"
+ },
+ {
   "id": "msteams.webhookPost",
   "label": "Microsoft Teams: Post Message",
   "description": "Post a message card to a Teams channel via an incoming webhook.",
@@ -929,6 +1679,33 @@
    }
   ],
   "credentials": []
+ },
+ {
+  "id": "pushover.notify",
+  "label": "Pushover: Send Notification",
+  "description": "Send a push notification to your devices via Pushover.",
+  "kind": "action",
+  "runtime": "http",
+  "cluster": "communication",
+  "clusterLabel": "Communication",
+  "config": [
+   {
+    "key": "title",
+    "label": "Title",
+    "control": "text"
+   },
+   {
+    "key": "message",
+    "label": "Message",
+    "control": "textarea",
+    "required": true
+   }
+  ],
+  "credentials": [
+   "PUSHOVER_APP_TOKEN",
+   "PUSHOVER_USER_KEY"
+  ],
+  "credentialType": "pushover"
  },
  {
   "id": "mattermost.sendMessage",
@@ -990,6 +1767,38 @@
   "credentials": []
  },
  {
+  "id": "hubspot.createContact",
+  "label": "HubSpot: Create Contact",
+  "description": "Create a contact in HubSpot CRM via the crm/v3 objects API.",
+  "kind": "action",
+  "runtime": "http",
+  "cluster": "crm-marketing",
+  "clusterLabel": "CRM & Marketing",
+  "config": [
+   {
+    "key": "email",
+    "label": "Email",
+    "control": "text",
+    "required": true,
+    "placeholder": "user@example.com"
+   },
+   {
+    "key": "firstname",
+    "label": "First name",
+    "control": "text"
+   },
+   {
+    "key": "lastname",
+    "label": "Last name",
+    "control": "text"
+   }
+  ],
+  "credentials": [
+   "HUBSPOT_ACCESS_TOKEN"
+  ],
+  "credentialType": "hubspot"
+ },
+ {
   "id": "hubspot.listContacts",
   "label": "HubSpot: List Contacts",
   "description": "Read a page of contacts from HubSpot CRM via the crm/v3 objects API.",
@@ -1011,6 +1820,83 @@
    "HUBSPOT_ACCESS_TOKEN"
   ],
   "credentialType": "hubspot"
+ },
+ {
+  "id": "hubspot.createDeal",
+  "label": "HubSpot: Create Deal",
+  "description": "Create a deal in HubSpot CRM via the crm/v3 objects API.",
+  "kind": "action",
+  "runtime": "http",
+  "cluster": "crm-marketing",
+  "clusterLabel": "CRM & Marketing",
+  "config": [
+   {
+    "key": "dealname",
+    "label": "Deal name",
+    "control": "text",
+    "required": true
+   },
+   {
+    "key": "amount",
+    "label": "Amount",
+    "control": "text",
+    "placeholder": "1500"
+   },
+   {
+    "key": "dealstage",
+    "label": "Deal stage",
+    "control": "text",
+    "placeholder": "appointmentscheduled",
+    "help": "Internal stage ID from your pipeline"
+   }
+  ],
+  "credentials": [
+   "HUBSPOT_ACCESS_TOKEN"
+  ],
+  "credentialType": "hubspot"
+ },
+ {
+  "id": "mailchimp.addListMember",
+  "label": "Mailchimp: Add List Member",
+  "description": "Add or subscribe a member to a Mailchimp audience (list) via the Marketing API v3.",
+  "kind": "action",
+  "runtime": "http",
+  "cluster": "crm-marketing",
+  "clusterLabel": "CRM & Marketing",
+  "config": [
+   {
+    "key": "dc",
+    "label": "Data center",
+    "control": "text",
+    "required": true,
+    "placeholder": "us21",
+    "help": "The suffix of your API key (after the dash), e.g. us21"
+   },
+   {
+    "key": "listId",
+    "label": "Audience (list) ID",
+    "control": "text",
+    "required": true
+   },
+   {
+    "key": "email",
+    "label": "Email address",
+    "control": "text",
+    "required": true
+   },
+   {
+    "key": "memberStatus",
+    "label": "Status",
+    "control": "text",
+    "required": true,
+    "placeholder": "subscribed",
+    "help": "subscribed, unsubscribed, cleaned, pending or transactional"
+   }
+  ],
+  "credentials": [
+   "MAILCHIMP_API_KEY"
+  ],
+  "credentialType": "mailchimp"
  },
  {
   "id": "mailchimp.listCampaigns",
@@ -1099,6 +1985,107 @@
    "INTERCOM_ACCESS_TOKEN"
   ],
   "credentialType": "intercom"
+ },
+ {
+  "id": "zendesk.createTicket",
+  "label": "Zendesk: Create Ticket",
+  "description": "Create a support ticket in Zendesk via the Support API v2.",
+  "kind": "action",
+  "runtime": "http",
+  "cluster": "crm-marketing",
+  "clusterLabel": "CRM & Marketing",
+  "config": [
+   {
+    "key": "subdomain",
+    "label": "Zendesk subdomain",
+    "control": "text",
+    "required": true,
+    "placeholder": "mycompany",
+    "help": "The <subdomain> in <subdomain>.zendesk.com"
+   },
+   {
+    "key": "subject",
+    "label": "Subject",
+    "control": "text",
+    "required": true
+   },
+   {
+    "key": "comment",
+    "label": "Description",
+    "control": "textarea",
+    "required": true
+   }
+  ],
+  "credentials": [
+   "ZENDESK_EMAIL",
+   "ZENDESK_API_TOKEN"
+  ],
+  "credentialType": "zendesk"
+ },
+ {
+  "id": "zendesk.searchTickets",
+  "label": "Zendesk: Search Tickets",
+  "description": "Search tickets and other objects in Zendesk via the Support API search endpoint.",
+  "kind": "action",
+  "runtime": "http",
+  "cluster": "crm-marketing",
+  "clusterLabel": "CRM & Marketing",
+  "config": [
+   {
+    "key": "subdomain",
+    "label": "Zendesk subdomain",
+    "control": "text",
+    "required": true,
+    "placeholder": "mycompany",
+    "help": "The <subdomain> in <subdomain>.zendesk.com"
+   },
+   {
+    "key": "query",
+    "label": "Search query",
+    "control": "text",
+    "required": true,
+    "placeholder": "type:ticket status:open",
+    "help": "Zendesk search syntax, e.g. type:ticket status:open"
+   }
+  ],
+  "credentials": [
+   "ZENDESK_EMAIL",
+   "ZENDESK_API_TOKEN"
+  ],
+  "credentialType": "zendesk"
+ },
+ {
+  "id": "pipedrive.createDeal",
+  "label": "Pipedrive: Create Deal",
+  "description": "Create a deal in Pipedrive via the REST API v1.",
+  "kind": "action",
+  "runtime": "http",
+  "cluster": "crm-marketing",
+  "clusterLabel": "CRM & Marketing",
+  "config": [
+   {
+    "key": "title",
+    "label": "Deal title",
+    "control": "text",
+    "required": true
+   },
+   {
+    "key": "value",
+    "label": "Value",
+    "control": "text",
+    "placeholder": "5000"
+   },
+   {
+    "key": "currency",
+    "label": "Currency",
+    "control": "text",
+    "placeholder": "USD"
+   }
+  ],
+  "credentials": [
+   "PIPEDRIVE_API_TOKEN"
+  ],
+  "credentialType": "pipedrive"
  },
  {
   "id": "pipedrive.listPersons",
@@ -1255,6 +2242,73 @@
    "FRESHDESK_API_KEY"
   ],
   "credentialType": "freshdesk"
+ },
+ {
+  "id": "activecampaign.createContact",
+  "label": "ActiveCampaign: Create Contact",
+  "description": "Create a contact in ActiveCampaign via the v3 API.",
+  "kind": "action",
+  "runtime": "http",
+  "cluster": "crm-marketing",
+  "clusterLabel": "CRM & Marketing",
+  "config": [
+   {
+    "key": "accountUrl",
+    "label": "Account API URL",
+    "control": "text",
+    "required": true,
+    "placeholder": "https://youraccount.api-us1.com",
+    "help": "Your account-specific base URL (Settings → Developer)"
+   },
+   {
+    "key": "email",
+    "label": "Email",
+    "control": "text",
+    "required": true
+   },
+   {
+    "key": "firstName",
+    "label": "First name",
+    "control": "text"
+   },
+   {
+    "key": "lastName",
+    "label": "Last name",
+    "control": "text"
+   }
+  ],
+  "credentials": [
+   "ACTIVECAMPAIGN_API_KEY"
+  ],
+  "credentialType": "activecampaign"
+ },
+ {
+  "id": "buttondown.sendEmail",
+  "label": "Buttondown: Send Email",
+  "description": "Create and send a newsletter email via the Buttondown API.",
+  "kind": "action",
+  "runtime": "http",
+  "cluster": "crm-marketing",
+  "clusterLabel": "CRM & Marketing",
+  "config": [
+   {
+    "key": "subject",
+    "label": "Subject",
+    "control": "text",
+    "required": true
+   },
+   {
+    "key": "bodyText",
+    "label": "Body",
+    "control": "textarea",
+    "required": true,
+    "help": "Markdown supported"
+   }
+  ],
+  "credentials": [
+   "BUTTONDOWN_API_KEY"
+  ],
+  "credentialType": "buttondown"
  },
  {
   "id": "graphql.query",
@@ -1628,6 +2682,133 @@
   "credentialType": "urlscan"
  },
  {
+  "id": "supabase.select",
+  "label": "Supabase: Select Rows",
+  "description": "Read rows from a Supabase table via the PostgREST REST API, with optional PostgREST filters.",
+  "kind": "action",
+  "runtime": "http",
+  "cluster": "databases",
+  "clusterLabel": "Databases",
+  "config": [
+   {
+    "key": "projectUrl",
+    "label": "Project URL",
+    "control": "text",
+    "required": true,
+    "placeholder": "https://abcdefgh.supabase.co",
+    "help": "Your Supabase project URL (no trailing slash)"
+   },
+   {
+    "key": "table",
+    "label": "Table",
+    "control": "text",
+    "required": true,
+    "placeholder": "todos"
+   },
+   {
+    "key": "columns",
+    "label": "Columns",
+    "control": "text",
+    "required": true,
+    "placeholder": "*",
+    "help": "Comma-separated column list for select=, e.g. id,name or *"
+   },
+   {
+    "key": "filters",
+    "label": "Filters",
+    "control": "text",
+    "placeholder": "status=eq.active&limit=10",
+    "help": "Raw PostgREST filter query string (operators: eq, gt, lt, like, in, order, limit, offset)"
+   }
+  ],
+  "credentials": [
+   "SUPABASE_SERVICE_KEY"
+  ],
+  "credentialType": "supabase"
+ },
+ {
+  "id": "supabase.insert",
+  "label": "Supabase: Insert Row",
+  "description": "Insert a row (or array of rows) into a Supabase table via PostgREST.",
+  "kind": "action",
+  "runtime": "http",
+  "cluster": "databases",
+  "clusterLabel": "Databases",
+  "config": [
+   {
+    "key": "projectUrl",
+    "label": "Project URL",
+    "control": "text",
+    "required": true,
+    "placeholder": "https://abcdefgh.supabase.co"
+   },
+   {
+    "key": "table",
+    "label": "Table",
+    "control": "text",
+    "required": true,
+    "placeholder": "todos"
+   },
+   {
+    "key": "row",
+    "label": "Row JSON",
+    "control": "textarea",
+    "required": true,
+    "placeholder": "{\"title\": \"buy milk\", \"done\": false}",
+    "help": "JSON object (or array of objects) to insert; keys must match column names"
+   }
+  ],
+  "credentials": [
+   "SUPABASE_SERVICE_KEY"
+  ],
+  "credentialType": "supabase"
+ },
+ {
+  "id": "supabase.update",
+  "label": "Supabase: Update Rows",
+  "description": "Update rows matching PostgREST filters in a Supabase table.",
+  "kind": "action",
+  "runtime": "http",
+  "cluster": "databases",
+  "clusterLabel": "Databases",
+  "config": [
+   {
+    "key": "projectUrl",
+    "label": "Project URL",
+    "control": "text",
+    "required": true,
+    "placeholder": "https://abcdefgh.supabase.co"
+   },
+   {
+    "key": "table",
+    "label": "Table",
+    "control": "text",
+    "required": true,
+    "placeholder": "todos"
+   },
+   {
+    "key": "filters",
+    "label": "Filters",
+    "control": "text",
+    "required": true,
+    "placeholder": "id=eq.42",
+    "help": "Raw PostgREST filter query string selecting which rows to update (required — prevents accidental full-table updates)"
+   },
+   {
+    "key": "changes",
+    "label": "Changes JSON",
+    "control": "textarea",
+    "required": true,
+    "placeholder": "{\"done\": true}",
+    "help": "JSON object of columns to set"
+   }
+  ],
+  "credentials": [
+   "SUPABASE_SERVICE_KEY"
+  ],
+  "credentialType": "supabase"
+ },
+ {
   "id": "supabase.rpc",
   "label": "Supabase: Call Function (RPC)",
   "description": "Call a Postgres function exposed by Supabase PostgREST at /rest/v1/rpc/<function>.",
@@ -1853,6 +3034,37 @@
   "credentialType": "hasura"
  },
  {
+  "id": "baserow.listRows",
+  "label": "Baserow: List Rows",
+  "description": "List rows from a Baserow table via its database token API.",
+  "kind": "action",
+  "runtime": "http",
+  "cluster": "databases",
+  "clusterLabel": "Databases",
+  "config": [
+   {
+    "key": "baseUrl",
+    "label": "Baserow URL",
+    "control": "text",
+    "required": true,
+    "placeholder": "https://api.baserow.io",
+    "help": "https://api.baserow.io for hosted, or your self-hosted instance URL (no trailing slash)"
+   },
+   {
+    "key": "tableId",
+    "label": "Table ID",
+    "control": "text",
+    "required": true,
+    "placeholder": "12345",
+    "help": "Numeric table ID from the table URL"
+   }
+  ],
+  "credentials": [
+   "BASEROW_TOKEN"
+  ],
+  "credentialType": "baserow"
+ },
+ {
   "id": "nocodb.listRows",
   "label": "NocoDB: List Rows",
   "description": "List records from a NocoDB table via the v2 Data API.",
@@ -1882,6 +3094,48 @@
    "NOCODB_TOKEN"
   ],
   "credentialType": "nocodb"
+ },
+ {
+  "id": "github.createIssue",
+  "label": "GitHub: Create Issue",
+  "description": "Open a new issue in a GitHub repository via the REST API.",
+  "kind": "action",
+  "runtime": "http",
+  "cluster": "devtools",
+  "clusterLabel": "Developer Tools",
+  "config": [
+   {
+    "key": "owner",
+    "label": "Owner",
+    "control": "text",
+    "required": true,
+    "placeholder": "octocat",
+    "help": "Repository owner (user or org)"
+   },
+   {
+    "key": "repo",
+    "label": "Repository",
+    "control": "text",
+    "required": true,
+    "placeholder": "hello-world"
+   },
+   {
+    "key": "title",
+    "label": "Title",
+    "control": "text",
+    "required": true
+   },
+   {
+    "key": "body",
+    "label": "Body",
+    "control": "textarea",
+    "help": "Issue body (Markdown)"
+   }
+  ],
+  "credentials": [
+   "GITHUB_TOKEN"
+  ],
+  "credentialType": "github"
  },
  {
   "id": "github.listIssues",
@@ -1976,6 +3230,48 @@
     "required": true,
     "placeholder": "open",
     "help": "open, closed or all"
+   }
+  ],
+  "credentials": [
+   "GITHUB_TOKEN"
+  ],
+  "credentialType": "github"
+ },
+ {
+  "id": "github.createComment",
+  "label": "GitHub: Create Issue Comment",
+  "description": "Add a comment to a GitHub issue or pull request.",
+  "kind": "action",
+  "runtime": "http",
+  "cluster": "devtools",
+  "clusterLabel": "Developer Tools",
+  "config": [
+   {
+    "key": "owner",
+    "label": "Owner",
+    "control": "text",
+    "required": true,
+    "placeholder": "octocat"
+   },
+   {
+    "key": "repo",
+    "label": "Repository",
+    "control": "text",
+    "required": true
+   },
+   {
+    "key": "issueNumber",
+    "label": "Issue / PR number",
+    "control": "text",
+    "required": true,
+    "placeholder": "42"
+   },
+   {
+    "key": "commentBody",
+    "label": "Comment",
+    "control": "textarea",
+    "required": true,
+    "help": "Comment text (Markdown)"
    }
   ],
   "credentials": [
@@ -2153,6 +3449,41 @@
   "credentialType": "github"
  },
  {
+  "id": "gitlab.createIssue",
+  "label": "GitLab: Create Issue",
+  "description": "Open a new issue in a GitLab project via the REST API v4.",
+  "kind": "action",
+  "runtime": "http",
+  "cluster": "devtools",
+  "clusterLabel": "Developer Tools",
+  "config": [
+   {
+    "key": "projectId",
+    "label": "Project",
+    "control": "text",
+    "required": true,
+    "placeholder": "group/project",
+    "help": "Numeric project ID or full path (e.g. group/project)"
+   },
+   {
+    "key": "title",
+    "label": "Title",
+    "control": "text",
+    "required": true
+   },
+   {
+    "key": "description",
+    "label": "Description",
+    "control": "textarea",
+    "help": "Issue description (Markdown)"
+   }
+  ],
+  "credentials": [
+   "GITLAB_TOKEN"
+  ],
+  "credentialType": "gitlab"
+ },
+ {
   "id": "gitlab.listMergeRequests",
   "label": "GitLab: List Merge Requests",
   "description": "List merge requests in a GitLab project, filtered by state.",
@@ -2182,6 +3513,130 @@
    "GITLAB_TOKEN"
   ],
   "credentialType": "gitlab"
+ },
+ {
+  "id": "jira.createIssue",
+  "label": "Jira: Create Issue",
+  "description": "Create an issue in Jira Cloud via the REST API v3.",
+  "kind": "action",
+  "runtime": "http",
+  "cluster": "devtools",
+  "clusterLabel": "Developer Tools",
+  "config": [
+   {
+    "key": "siteUrl",
+    "label": "Site URL",
+    "control": "text",
+    "required": true,
+    "placeholder": "https://your-domain.atlassian.net",
+    "help": "Your Jira Cloud base URL, no trailing slash"
+   },
+   {
+    "key": "projectKey",
+    "label": "Project key",
+    "control": "text",
+    "required": true,
+    "placeholder": "ENG"
+   },
+   {
+    "key": "issueType",
+    "label": "Issue type",
+    "control": "text",
+    "required": true,
+    "placeholder": "Task",
+    "help": "Issue type name, e.g. Task, Bug, Story"
+   },
+   {
+    "key": "summary",
+    "label": "Summary",
+    "control": "text",
+    "required": true
+   },
+   {
+    "key": "description",
+    "label": "Description",
+    "control": "textarea",
+    "required": true,
+    "help": "Plain-text description (wrapped into Atlassian Document Format)"
+   }
+  ],
+  "credentials": [
+   "JIRA_EMAIL",
+   "JIRA_API_TOKEN"
+  ],
+  "credentialType": "jira"
+ },
+ {
+  "id": "jira.searchJql",
+  "label": "Jira: Search Issues (JQL)",
+  "description": "Search Jira Cloud issues with a JQL query via the enhanced search API.",
+  "kind": "action",
+  "runtime": "http",
+  "cluster": "devtools",
+  "clusterLabel": "Developer Tools",
+  "config": [
+   {
+    "key": "siteUrl",
+    "label": "Site URL",
+    "control": "text",
+    "required": true,
+    "placeholder": "https://your-domain.atlassian.net",
+    "help": "Your Jira Cloud base URL, no trailing slash"
+   },
+   {
+    "key": "jql",
+    "label": "JQL",
+    "control": "textarea",
+    "required": true,
+    "placeholder": "project = ENG AND status = \"In Progress\" ORDER BY created DESC"
+   },
+   {
+    "key": "maxResults",
+    "label": "Max results",
+    "control": "text",
+    "required": true,
+    "placeholder": "20"
+   }
+  ],
+  "credentials": [
+   "JIRA_EMAIL",
+   "JIRA_API_TOKEN"
+  ],
+  "credentialType": "jira"
+ },
+ {
+  "id": "linear.createIssue",
+  "label": "Linear: Create Issue",
+  "description": "Create an issue in Linear via the GraphQL API.",
+  "kind": "action",
+  "runtime": "http",
+  "cluster": "devtools",
+  "clusterLabel": "Developer Tools",
+  "config": [
+   {
+    "key": "teamId",
+    "label": "Team ID",
+    "control": "text",
+    "required": true,
+    "help": "Linear team UUID (query the teams { nodes { id name } } GraphQL field to find it)"
+   },
+   {
+    "key": "title",
+    "label": "Title",
+    "control": "text",
+    "required": true
+   },
+   {
+    "key": "description",
+    "label": "Description",
+    "control": "textarea",
+    "help": "Issue description (Markdown)"
+   }
+  ],
+  "credentials": [
+   "LINEAR_API_KEY"
+  ],
+  "credentialType": "linear"
  },
  {
   "id": "sentry.listIssues",
@@ -2371,6 +3826,34 @@
   "credentials": []
  },
  {
+  "id": "notion.createPage",
+  "label": "Notion: Create Page",
+  "description": "Create a new page under a parent page with a title.",
+  "kind": "action",
+  "runtime": "http",
+  "cluster": "productivity",
+  "clusterLabel": "Productivity",
+  "config": [
+   {
+    "key": "parentPageId",
+    "label": "Parent page ID",
+    "control": "text",
+    "required": true,
+    "help": "ID of the page the new page is created under (share the page with your integration)"
+   },
+   {
+    "key": "title",
+    "label": "Title",
+    "control": "text",
+    "required": true
+   }
+  ],
+  "credentials": [
+   "NOTION_API_KEY"
+  ],
+  "credentialType": "notion"
+ },
+ {
   "id": "notion.queryDatabase",
   "label": "Notion: Query Database",
   "description": "Query a Notion database and return its pages (unfiltered).",
@@ -2385,6 +3868,34 @@
     "control": "text",
     "required": true,
     "help": "The 32-char database ID from the database URL"
+   }
+  ],
+  "credentials": [
+   "NOTION_API_KEY"
+  ],
+  "credentialType": "notion"
+ },
+ {
+  "id": "notion.appendBlock",
+  "label": "Notion: Append Block",
+  "description": "Append a paragraph block to a Notion page or block.",
+  "kind": "action",
+  "runtime": "http",
+  "cluster": "productivity",
+  "clusterLabel": "Productivity",
+  "config": [
+   {
+    "key": "blockId",
+    "label": "Page or block ID",
+    "control": "text",
+    "required": true,
+    "help": "ID of the page (or block) to append the paragraph to"
+   },
+   {
+    "key": "text",
+    "label": "Text",
+    "control": "textarea",
+    "required": true
    }
   ],
   "credentials": [
@@ -2422,6 +3933,216 @@
   "credentialType": "airtable"
  },
  {
+  "id": "airtable.createRecord",
+  "label": "Airtable: Create Record",
+  "description": "Create a single record in an Airtable table.",
+  "kind": "action",
+  "runtime": "http",
+  "cluster": "productivity",
+  "clusterLabel": "Productivity",
+  "config": [
+   {
+    "key": "baseId",
+    "label": "Base ID",
+    "control": "text",
+    "required": true,
+    "placeholder": "appXXXXXXXXXXXXXX"
+   },
+   {
+    "key": "table",
+    "label": "Table name or ID",
+    "control": "text",
+    "required": true,
+    "placeholder": "Table 1"
+   },
+   {
+    "key": "fields",
+    "label": "Fields",
+    "control": "textarea",
+    "required": true,
+    "help": "JSON object mapping field names to values, e.g. {\"Name\": \"Alice\", \"Status\": \"Todo\"}"
+   }
+  ],
+  "credentials": [
+   "AIRTABLE_API_KEY"
+  ],
+  "credentialType": "airtable"
+ },
+ {
+  "id": "gsheets.appendRow",
+  "label": "Google Sheets: Append Row",
+  "description": "Append a row of values to a Google Sheet range via the Sheets v4 API.",
+  "kind": "action",
+  "runtime": "http",
+  "cluster": "productivity",
+  "clusterLabel": "Productivity",
+  "config": [
+   {
+    "key": "spreadsheetId",
+    "label": "Spreadsheet ID",
+    "control": "text",
+    "required": true,
+    "help": "The long ID from the sheet URL"
+   },
+   {
+    "key": "range",
+    "label": "Range",
+    "control": "text",
+    "required": true,
+    "placeholder": "Sheet1!A:C",
+    "help": "A1-notation range the row is appended after"
+   },
+   {
+    "key": "values",
+    "label": "Row values",
+    "control": "textarea",
+    "required": true,
+    "help": "JSON array of cell values for the row, e.g. [\"Alice\", 42, \"done\"]"
+   }
+  ],
+  "credentials": [
+   "GOOGLE_SHEETS_ACCESS_TOKEN"
+  ],
+  "credentialType": "gsheets"
+ },
+ {
+  "id": "gsheets.readRange",
+  "label": "Google Sheets: Read Range",
+  "description": "Read cell values from a Google Sheet range via the Sheets v4 API.",
+  "kind": "action",
+  "runtime": "http",
+  "cluster": "productivity",
+  "clusterLabel": "Productivity",
+  "config": [
+   {
+    "key": "spreadsheetId",
+    "label": "Spreadsheet ID",
+    "control": "text",
+    "required": true,
+    "help": "The long ID from the sheet URL"
+   },
+   {
+    "key": "range",
+    "label": "Range",
+    "control": "text",
+    "required": true,
+    "placeholder": "Sheet1!A1:C10",
+    "help": "A1-notation range to read"
+   }
+  ],
+  "credentials": [
+   "GOOGLE_SHEETS_ACCESS_TOKEN"
+  ],
+  "credentialType": "gsheets"
+ },
+ {
+  "id": "gcalendar.listEvents",
+  "label": "Google Calendar: List Events",
+  "description": "List upcoming events on a Google Calendar via the Calendar v3 API.",
+  "kind": "action",
+  "runtime": "http",
+  "cluster": "productivity",
+  "clusterLabel": "Productivity",
+  "config": [
+   {
+    "key": "calendarId",
+    "label": "Calendar ID",
+    "control": "text",
+    "required": true,
+    "placeholder": "primary",
+    "help": "Calendar ID; use \"primary\" for the account's main calendar"
+   },
+   {
+    "key": "timeMin",
+    "label": "From (RFC3339)",
+    "control": "text",
+    "required": true,
+    "placeholder": "2026-07-08T00:00:00Z",
+    "help": "Only events ending after this timestamp are returned"
+   }
+  ],
+  "credentials": [
+   "GOOGLE_CALENDAR_ACCESS_TOKEN"
+  ],
+  "credentialType": "gcalendar"
+ },
+ {
+  "id": "gcalendar.createEvent",
+  "label": "Google Calendar: Create Event",
+  "description": "Create an event on a Google Calendar via the Calendar v3 API.",
+  "kind": "action",
+  "runtime": "http",
+  "cluster": "productivity",
+  "clusterLabel": "Productivity",
+  "config": [
+   {
+    "key": "calendarId",
+    "label": "Calendar ID",
+    "control": "text",
+    "required": true,
+    "placeholder": "primary"
+   },
+   {
+    "key": "summary",
+    "label": "Title",
+    "control": "text",
+    "required": true
+   },
+   {
+    "key": "description",
+    "label": "Description",
+    "control": "textarea"
+   },
+   {
+    "key": "start",
+    "label": "Start (RFC3339)",
+    "control": "text",
+    "required": true,
+    "placeholder": "2026-07-10T15:00:00Z"
+   },
+   {
+    "key": "end",
+    "label": "End (RFC3339)",
+    "control": "text",
+    "required": true,
+    "placeholder": "2026-07-10T16:00:00Z"
+   }
+  ],
+  "credentials": [
+   "GOOGLE_CALENDAR_ACCESS_TOKEN"
+  ],
+  "credentialType": "gcalendar"
+ },
+ {
+  "id": "todoist.createTask",
+  "label": "Todoist: Create Task",
+  "description": "Create a task in Todoist via the unified v1 API.",
+  "kind": "action",
+  "runtime": "http",
+  "cluster": "productivity",
+  "clusterLabel": "Productivity",
+  "config": [
+   {
+    "key": "content",
+    "label": "Task",
+    "control": "text",
+    "required": true,
+    "placeholder": "Buy milk",
+    "help": "Task text; supports Todoist markdown and links"
+   },
+   {
+    "key": "description",
+    "label": "Description",
+    "control": "textarea",
+    "help": "Longer notes for the task; supports markdown"
+   }
+  ],
+  "credentials": [
+   "TODOIST_API_TOKEN"
+  ],
+  "credentialType": "todoist"
+ },
+ {
   "id": "todoist.listTasks",
   "label": "Todoist: List Tasks",
   "description": "List active (uncompleted) tasks via the Todoist unified v1 API. Returns the first page of results.",
@@ -2434,6 +4155,40 @@
    "TODOIST_API_TOKEN"
   ],
   "credentialType": "todoist"
+ },
+ {
+  "id": "trello.createCard",
+  "label": "Trello: Create Card",
+  "description": "Create a card on a Trello list via the REST API.",
+  "kind": "action",
+  "runtime": "http",
+  "cluster": "productivity",
+  "clusterLabel": "Productivity",
+  "config": [
+   {
+    "key": "listId",
+    "label": "List ID",
+    "control": "text",
+    "required": true,
+    "help": "ID of the list to add the card to"
+   },
+   {
+    "key": "name",
+    "label": "Card name",
+    "control": "text",
+    "required": true
+   },
+   {
+    "key": "desc",
+    "label": "Description",
+    "control": "textarea"
+   }
+  ],
+  "credentials": [
+   "TRELLO_API_KEY",
+   "TRELLO_API_TOKEN"
+  ],
+  "credentialType": "trello"
  },
  {
   "id": "trello.listCards",
@@ -2457,6 +4212,100 @@
    "TRELLO_API_TOKEN"
   ],
   "credentialType": "trello"
+ },
+ {
+  "id": "asana.createTask",
+  "label": "Asana: Create Task",
+  "description": "Create a task in an Asana project via the REST API.",
+  "kind": "action",
+  "runtime": "http",
+  "cluster": "productivity",
+  "clusterLabel": "Productivity",
+  "config": [
+   {
+    "key": "name",
+    "label": "Task name",
+    "control": "text",
+    "required": true
+   },
+   {
+    "key": "notes",
+    "label": "Notes",
+    "control": "textarea"
+   },
+   {
+    "key": "projectId",
+    "label": "Project GID",
+    "control": "text",
+    "required": true,
+    "help": "GID of the project to add the task to"
+   }
+  ],
+  "credentials": [
+   "ASANA_ACCESS_TOKEN"
+  ],
+  "credentialType": "asana"
+ },
+ {
+  "id": "monday.createItem",
+  "label": "Monday.com: Create Item",
+  "description": "Create an item on a Monday.com board via the GraphQL API.",
+  "kind": "action",
+  "runtime": "http",
+  "cluster": "productivity",
+  "clusterLabel": "Productivity",
+  "config": [
+   {
+    "key": "boardId",
+    "label": "Board ID",
+    "control": "text",
+    "required": true,
+    "help": "Numeric board ID (visible in the board URL)"
+   },
+   {
+    "key": "itemName",
+    "label": "Item name",
+    "control": "text",
+    "required": true
+   }
+  ],
+  "credentials": [
+   "MONDAY_API_TOKEN"
+  ],
+  "credentialType": "monday"
+ },
+ {
+  "id": "clickup.createTask",
+  "label": "ClickUp: Create Task",
+  "description": "Create a task in a ClickUp list via the v2 API.",
+  "kind": "action",
+  "runtime": "http",
+  "cluster": "productivity",
+  "clusterLabel": "Productivity",
+  "config": [
+   {
+    "key": "listId",
+    "label": "List ID",
+    "control": "text",
+    "required": true,
+    "help": "Numeric ID of the list to create the task in"
+   },
+   {
+    "key": "name",
+    "label": "Task name",
+    "control": "text",
+    "required": true
+   },
+   {
+    "key": "description",
+    "label": "Description",
+    "control": "textarea"
+   }
+  ],
+  "credentials": [
+   "CLICKUP_API_TOKEN"
+  ],
+  "credentialType": "clickup"
  },
  {
   "id": "calendly.listScheduledEvents",
@@ -2948,6 +4797,35 @@
   "credentials": []
  },
  {
+  "id": "youtube.searchVideos",
+  "label": "YouTube: Search Videos",
+  "description": "Search YouTube videos by keyword via the Data API v3 search endpoint.",
+  "kind": "action",
+  "runtime": "http",
+  "cluster": "social",
+  "clusterLabel": "Social Media",
+  "config": [
+   {
+    "key": "query",
+    "label": "Search query",
+    "control": "text",
+    "required": true,
+    "placeholder": "ai agents tutorial"
+   },
+   {
+    "key": "maxResults",
+    "label": "Max results",
+    "control": "text",
+    "placeholder": "10",
+    "help": "1-50, defaults to 5 if empty"
+   }
+  ],
+  "credentials": [
+   "YOUTUBE_API_KEY"
+  ],
+  "credentialType": "youtube"
+ },
+ {
   "id": "youtube.getChannel",
   "label": "YouTube: Get Channel",
   "description": "Fetch a YouTube channel's snippet and statistics (subscribers, views, video count) by channel ID.",
@@ -3000,6 +4878,42 @@
   "credentialType": "youtube"
  },
  {
+  "id": "mastodon.postStatus",
+  "label": "Mastodon: Post Status",
+  "description": "Publish a status (toot) to a Mastodon instance via its REST API.",
+  "kind": "action",
+  "runtime": "http",
+  "cluster": "social",
+  "clusterLabel": "Social Media",
+  "config": [
+   {
+    "key": "instanceUrl",
+    "label": "Instance URL",
+    "control": "text",
+    "required": true,
+    "placeholder": "https://mastodon.social",
+    "help": "Base URL of your Mastodon instance, no trailing slash"
+   },
+   {
+    "key": "status",
+    "label": "Status text",
+    "control": "textarea",
+    "required": true
+   },
+   {
+    "key": "visibility",
+    "label": "Visibility",
+    "control": "text",
+    "placeholder": "public",
+    "help": "public, unlisted, private or direct"
+   }
+  ],
+  "credentials": [
+   "MASTODON_ACCESS_TOKEN"
+  ],
+  "credentialType": "mastodon"
+ },
+ {
   "id": "mastodon.search",
   "label": "Mastodon: Search",
   "description": "Search accounts, statuses and hashtags on a Mastodon instance via the v2 search API.",
@@ -3034,6 +4948,62 @@
    "MASTODON_ACCESS_TOKEN"
   ],
   "credentialType": "mastodon"
+ },
+ {
+  "id": "bluesky.createSession",
+  "label": "Bluesky: Create Session",
+  "description": "Authenticate against Bluesky via com.atproto.server.createSession, returning an access JWT and DID for subsequent XRPC calls.",
+  "kind": "action",
+  "runtime": "http",
+  "cluster": "social",
+  "clusterLabel": "Social Media",
+  "config": [],
+  "credentials": [
+   "BLUESKY_HANDLE",
+   "BLUESKY_APP_PASSWORD"
+  ],
+  "credentialType": "bluesky"
+ },
+ {
+  "id": "bluesky.createPost",
+  "label": "Bluesky: Create Post",
+  "description": "Create a post record via com.atproto.repo.createRecord. Requires the access JWT and DID from a bluesky.createSession node upstream.",
+  "kind": "action",
+  "runtime": "http",
+  "cluster": "social",
+  "clusterLabel": "Social Media",
+  "config": [
+   {
+    "key": "accessJwt",
+    "label": "Access JWT",
+    "control": "text",
+    "required": true,
+    "help": "Reference the session node, e.g. {{outputs.<sessionNodeId>.accessJwt}}"
+   },
+   {
+    "key": "repoDid",
+    "label": "Repo DID",
+    "control": "text",
+    "required": true,
+    "help": "Reference the session node, e.g. {{outputs.<sessionNodeId>.did}}"
+   },
+   {
+    "key": "text",
+    "label": "Post text",
+    "control": "textarea",
+    "required": true,
+    "help": "Max 300 characters"
+   },
+   {
+    "key": "createdAt",
+    "label": "Created at",
+    "control": "text",
+    "required": true,
+    "placeholder": "2026-07-08T12:00:00Z",
+    "help": "ISO 8601 UTC timestamp for the record"
+   }
+  ],
+  "credentials": []
  },
  {
   "id": "bluesky.searchPosts",
