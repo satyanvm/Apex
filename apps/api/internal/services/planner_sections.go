@@ -94,14 +94,15 @@ OUTLINE MODE — for THIS call do not write any nodes. Return ONE JSON object:
   "name": "short title",
   "description": "one sentence",
   "schedule": "hourly" | "daily HH:MM" | "weekdays HH:MM" | "weekly <mon..sun> HH:MM" | "<5-field cron>" | "",
-  "defaultInput": { "topic": "...", ... },
+  "defaultInput": { "<key>": "<default or empty string>" },
   "estimatedNodes": <how many nodes the complete graph needs>,
   "sections": [ { "key": "snake_case", "goal": "what this part of the graph does", "nodes": <count> } ]
 }
 Sections are written in order, one per later call, and a section may only use
 nodes from earlier sections. The first section starts with the trigger; the last
-ends with the output node(s). Aim for 8–15 nodes per section. defaultInput lists
-every run-input field any section will reference as {{input.x}}.`
+ends with the output node(s). Aim for 8–15 nodes per section. Leave "schedule"
+as "" unless the workflow runs on a recurring cadence. defaultInput lists only
+run-input fields a section will reference as {{input.x}} (or {} when none).`
 
 // outlineGraph asks the reduce model for the plan metadata and section list.
 // forceSplit is set after a single-call attempt proved too large.
@@ -117,17 +118,26 @@ func outlineGraph(ctx context.Context, system, prompt string, forceSplit bool) (
 		if err != nil {
 			return out, fmt.Errorf("outline phase: %w", err)
 		}
-		if err := json.Unmarshal([]byte(extractJSON(raw)), &out); err == nil {
-			if forceSplit && len(out.Sections) < 2 {
-				return out, fmt.Errorf("outline phase: %s could not split an oversized graph into sections", reduceModel())
-			}
-			return out, nil
-		} else {
+		if err := json.Unmarshal([]byte(extractJSON(raw)), &out); err != nil {
 			msgs = append(msgs,
 				llmMsg{Role: "assistant", Content: raw},
 				llmMsg{Role: "user", Content: "That was not a single valid JSON object (" + err.Error() + "). Return the corrected outline JSON and nothing else."},
 			)
+			continue
 		}
+		if s := strings.TrimSpace(out.Schedule); s != "" {
+			if err := ValidateSchedule(s); err != nil {
+				msgs = append(msgs,
+					llmMsg{Role: "assistant", Content: raw},
+					llmMsg{Role: "user", Content: fmt.Sprintf("Invalid \"schedule\" (%v). Return the corrected outline JSON with a valid schedule or \"\" and nothing else.", err)},
+				)
+				continue
+			}
+		}
+		if forceSplit && len(out.Sections) < 2 {
+			return out, fmt.Errorf("outline phase: %s could not split an oversized graph into sections", reduceModel())
+		}
+		return out, nil
 	}
 	return out, fmt.Errorf("outline phase: %s did not return a valid outline JSON object", reduceModel())
 }
@@ -151,21 +161,25 @@ func authorGraphSections(ctx context.Context, cat *Catalog, system, prompt strin
 	}
 
 	var graph []domain.GraphNode
+	resolvedSchedule := strings.TrimSpace(outline.Schedule)
 	for i := range outline.Sections {
 		stage := startCompileStage(ctx, "reduce", 0, fmt.Sprintf("Writing section %d of %d: %s", i+1, len(outline.Sections), outline.Sections[i].Key))
-		nodes, err := authorSection(ctx, cat, system, prompt, outline, i, graph, inputKeys)
+		nodes, secSchedule, err := authorSection(ctx, cat, system, prompt, outline, i, graph, inputKeys)
 		if err != nil {
 			stage.failed(CompileEvent{})
 			return nil, err
 		}
+		if i == 0 {
+			resolvedSchedule = secSchedule
+		}
 		stage.done(CompileEvent{Detail: fmt.Sprintf("Wrote %d of %d sections", i+1, len(outline.Sections))})
 		graph = append(graph, nodes...)
 	}
-	overlayMeta(reduceGraphSpec{Name: outline.Name, Description: outline.Description, Schedule: outline.Schedule}, p)
+	overlayMeta(reduceGraphSpec{Name: outline.Name, Description: outline.Description, Schedule: resolvedSchedule}, p)
 	return graph, nil
 }
 
-func authorSection(ctx context.Context, cat *Catalog, system, prompt string, outline graphOutline, idx int, prior []domain.GraphNode, inputKeys map[string]bool) ([]domain.GraphNode, error) {
+func authorSection(ctx context.Context, cat *Catalog, system, prompt string, outline graphOutline, idx int, prior []domain.GraphNode, inputKeys map[string]bool) ([]domain.GraphNode, string, error) {
 	sec := outline.Sections[idx]
 	msgs := []llmMsg{{Role: "user", Content: sectionRequest(cat, prompt, outline, idx, prior, inputKeys)}}
 	const attempts = 3 // 1 author + 2 repairs
@@ -188,7 +202,7 @@ func authorSection(ctx context.Context, cat *Catalog, system, prompt string, out
 			continue
 		}
 		if err != nil {
-			return nil, fmt.Errorf("reduce phase (section %q): %w", sec.Key, err)
+			return nil, "", fmt.Errorf("reduce phase (section %q): %w", sec.Key, err)
 		}
 		var spec reduceGraphSpec
 		if err := json.Unmarshal([]byte(extractJSON(raw)), &spec); err != nil {
@@ -206,6 +220,10 @@ func authorSection(ctx context.Context, cat *Catalog, system, prompt string, out
 		if len(problems) == 0 {
 			problems = graphProblems(append(append([]domain.GraphNode{}, prior...), nodes...), cat, inputKeys)
 		}
+		var resolvedSchedule string
+		if len(problems) == 0 && idx == 0 {
+			resolvedSchedule, problems = scheduleProblems(nodes, outline.Schedule)
+		}
 		if len(problems) == 0 {
 			problems = validateCredentials(nodes, cat, credentialAvailability(ctx), prompt)
 		}
@@ -219,9 +237,9 @@ func authorSection(ctx context.Context, cat *Catalog, system, prompt string, out
 			)
 			continue
 		}
-		return nodes, nil
+		return nodes, resolvedSchedule, nil
 	}
-	return nil, fmt.Errorf("reduce phase: %s could not author section %q in %d attempts; last problem: %s",
+	return nil, "", fmt.Errorf("reduce phase: %s could not author section %q in %d attempts; last problem: %s",
 		reduceModel(), sec.Key, attempts, lastComplaint)
 }
 
@@ -267,7 +285,11 @@ func sectionRequest(cat *Catalog, prompt string, outline graphOutline, idx int, 
 		b.WriteString("\nRun-input fields available as {{input.<field>}}: " + strings.Join(keys, ", ") + "\n")
 	}
 	if len(prior) == 0 {
-		b.WriteString("\nNo nodes exist yet. Start this section with the trigger node.\n")
+		if sched := strings.TrimSpace(outline.Schedule); sched != "" {
+			fmt.Fprintf(&b, "\nNo nodes exist yet. Schedule is %q — start this section with trigger.schedule.\n", sched)
+		} else {
+			b.WriteString("\nNo nodes exist yet. Start this section with the trigger node.\n")
+		}
 	} else {
 		b.WriteString("\nNodes already written (depend on and reference these by key):\n")
 		for _, n := range prior {

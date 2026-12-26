@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/agently/api/internal/domain"
 )
@@ -128,23 +129,6 @@ func TestServicesOf_SkipsBuiltins(t *testing.T) {
 	}
 }
 
-func TestScheduleFrom_TimeParsing(t *testing.T) {
-	cases := map[string]string{
-		"every day at 9:30pm": "daily 21:30",
-		"each morning":        "daily 09:00",
-		"hourly":              "hourly",
-	}
-	for prompt, want := range cases {
-		got := scheduleFrom(prompt)
-		if got == nil || *got != want {
-			t.Errorf("scheduleFrom(%q) = %v, want %q", prompt, got, want)
-		}
-	}
-	if got := scheduleFrom("just once please"); got != nil {
-		t.Errorf("scheduleFrom(no cadence) = %v, want nil", *got)
-	}
-}
-
 func TestPruneUnusedInputDropsInputsNoNodeUses(t *testing.T) {
 	p := Plan{
 		DefaultInput: map[string]any{
@@ -156,7 +140,90 @@ func TestPruneUnusedInputDropsInputsNoNodeUses(t *testing.T) {
 		},
 	}
 	pruneUnusedInput(&p)
-	if len(p.DefaultInput) != 3 || p.DefaultInput["chat_id"] == nil || p.DefaultInput["topic"] == nil || p.DefaultInput["email"] == nil {
-		t.Fatalf("defaultInput = %v", p.DefaultInput)
+	if len(p.DefaultInput) != 1 || p.DefaultInput["chat_id"] == nil {
+		t.Fatalf("defaultInput = %v, want only chat_id", p.DefaultInput)
+	}
+
+	// topic and email are kept when a node actually references them.
+	p2 := Plan{
+		DefaultInput: map[string]any{"topic": "AI", "email": "me@example.com", "unused": "x"},
+		Nodes: []domain.GraphNode{
+			{Key: "r", Type: "agent.llm", Config: map[string]any{"prompt": "Research {{input.topic}}"}},
+			{Key: "e", Type: "output.email", Config: map[string]any{"to": "{{input.email}}"}},
+		},
+	}
+	pruneUnusedInput(&p2)
+	if len(p2.DefaultInput) != 2 || p2.DefaultInput["topic"] != "AI" || p2.DefaultInput["email"] != "me@example.com" {
+		t.Fatalf("defaultInput = %v, want topic and email", p2.DefaultInput)
+	}
+}
+
+func TestScheduleProblems(t *testing.T) {
+	manual := []domain.GraphNode{{Key: "start", Type: "trigger.manual", Config: map[string]any{}}}
+	schedNoCron := []domain.GraphNode{{Key: "start", Type: "trigger.schedule", Config: map[string]any{}}}
+	schedWithCron := []domain.GraphNode{{Key: "start", Type: "trigger.schedule", Config: map[string]any{"cron": "weekly mon 09:00"}}}
+	schedBadCron := []domain.GraphNode{{Key: "start", Type: "trigger.schedule", Config: map[string]any{"cron": "every blue moon"}}}
+
+	if got, errs := scheduleProblems(manual, ""); len(errs) != 0 || got != "" {
+		t.Fatalf("manual + empty schedule: got %q, errs=%v", got, errs)
+	}
+	if _, errs := scheduleProblems(manual, "daily 09:00"); len(errs) == 0 {
+		t.Fatal("manual trigger with non-empty schedule must fail validation")
+	}
+	if got, errs := scheduleProblems(schedNoCron, "daily 09:00"); len(errs) != 0 || got != "daily 09:00" {
+		t.Fatalf("trigger.schedule + valid top schedule: got %q, errs=%v", got, errs)
+	}
+	if got, errs := scheduleProblems(schedWithCron, ""); len(errs) != 0 || got != "weekly mon 09:00" {
+		t.Fatalf("trigger.schedule + config.cron must adopt cron: got %q, errs=%v", got, errs)
+	}
+	if _, errs := scheduleProblems(schedNoCron, ""); len(errs) == 0 {
+		t.Fatal("trigger.schedule without any schedule must fail validation")
+	}
+	if _, errs := scheduleProblems(schedNoCron, "every so often"); len(errs) == 0 {
+		t.Fatal("invalid top-level schedule must fail validation")
+	}
+	if _, errs := scheduleProblems(schedBadCron, ""); len(errs) == 0 {
+		t.Fatal("invalid trigger config.cron must fail validation")
+	}
+}
+
+func TestAuthorGraphSingle_ScheduleRepairedAndNotInferredFromPrompt(t *testing.T) {
+	calls := 0
+	useModel(t, func(_ context.Context, _ string, _ int, _ time.Duration, _ string, msgs []llmMsg) (string, error) {
+		calls++
+		if calls == 1 {
+			// First try returns a manual trigger with a stray schedule; validator must reject it.
+			return `{"name":"After Hours Reply","description":"Auto reply","schedule":"daily 17:00","defaultInput":{},
+				"nodes":[
+					{"key":"start","type":"trigger.manual","config":{}},
+					{"key":"reply","type":"agent.llm","dependsOn":["start"],"config":{"prompt":"Reply politely"}},
+					{"key":"out","type":"output.report","dependsOn":["reply"],"config":{"title":"Reply"}}
+				]}`, nil
+		}
+		if !strings.Contains(msgs[len(msgs)-1].Content, "trigger.schedule") {
+			t.Fatalf("expected schedule mismatch complaint in repair message, got: %s", msgs[len(msgs)-1].Content)
+		}
+		return `{"name":"After Hours Reply","description":"Auto reply","schedule":"","defaultInput":{},
+			"nodes":[
+				{"key":"start","type":"trigger.manual","config":{}},
+				{"key":"reply","type":"agent.llm","dependsOn":["start"],"config":{"prompt":"Reply politely"}},
+				{"key":"out","type":"output.report","dependsOn":["reply"],"config":{"title":"Reply"}}
+			]}`, nil
+	})
+
+	p := newPlan()
+	prompt := "When someone writes after 5pm before Friday, reply that we will answer in the morning"
+	nodes, err := authorGraphSingle(context.Background(), LoadCatalog(), "system", prompt, &p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if calls != 2 || len(nodes) != 3 {
+		t.Fatalf("got %d nodes in %d calls, want 3 in 2", len(nodes), calls)
+	}
+	if p.Schedule != nil {
+		t.Fatalf("expected nil schedule, got %q", *p.Schedule)
+	}
+	if len(p.DefaultInput) != 0 {
+		t.Fatalf("expected empty defaultInput, got %v", p.DefaultInput)
 	}
 }

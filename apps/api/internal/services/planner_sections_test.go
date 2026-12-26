@@ -85,7 +85,7 @@ func TestAuthorGraphSections_Builds80NodeGraph(t *testing.T) {
 		t.Fatal("an 80-node, 6-section outline must be written section by section")
 	}
 
-	p := basePlan("research things", "")
+	p := newPlan()
 	nodes, err := authorGraphSections(context.Background(), LoadCatalog(), "system", "research things", outline, &p)
 	if err != nil {
 		t.Fatal(err)
@@ -173,7 +173,7 @@ func TestAuthorGraph_LargeOutlineIsWrittenInSections(t *testing.T) {
 		func(bool) string { return sixSectionOutline },
 		func() (string, error) { t.Fatal("a large graph must not be written in one call"); return "", nil }))
 
-	p := basePlan("x", "")
+	p := newPlan()
 	nodes, err := authorGraph(context.Background(), LoadCatalog(), "system", "short prompt, big graph", &p)
 	if err != nil {
 		t.Fatal(err)
@@ -194,7 +194,7 @@ func TestAuthorGraph_SingleCallTimeoutEscalatesToSections(t *testing.T) {
 		},
 		func() (string, error) { return "", fmt.Errorf("gemini: timed out: %w", errTimedOut) }))
 
-	p := basePlan("x", "")
+	p := newPlan()
 	nodes, err := authorGraph(context.Background(), LoadCatalog(), "system", "misjudged as small", &p)
 	if err != nil {
 		t.Fatal(err)
@@ -210,7 +210,7 @@ func TestAuthorGraph_SmallGraphIsWrittenWhole(t *testing.T) {
 		func(bool) string { return smallOutline },
 		func() (string, error) { return threeNodeGraph, nil }))
 
-	p := basePlan("x", "")
+	p := newPlan()
 	nodes, err := authorGraph(context.Background(), LoadCatalog(), "system", strings.Repeat("words ", 300), &p)
 	if err != nil {
 		t.Fatal(err)
@@ -234,7 +234,7 @@ func TestAuthorGraph_SectionTimeoutIsRetried(t *testing.T) {
 		return inner(ctx, model, max, to, system, msgs)
 	})
 
-	p := basePlan("x", "")
+	p := newPlan()
 	nodes, err := authorGraph(context.Background(), LoadCatalog(), "system", "big graph, slow first section", &p)
 	if err != nil {
 		t.Fatal(err)
@@ -270,16 +270,23 @@ func TestWithQuotaFallback(t *testing.T) {
 	}
 }
 
-func TestTopicFrom(t *testing.T) {
-	cases := map[string]string{
-		"send me a digest about rust async runtimes, daily":                        "rust async runtimes",
-		"4. stack overflow questions about it (stackexchange, site stackoverflow)": "AI",
-		"posts about it (reddit). then news about langgraph agents.":               "langgraph agents",
-		"summarize hacker news": "AI",
-	}
-	for prompt, want := range cases {
-		if got := topicFrom(prompt); got != want {
-			t.Errorf("topicFrom(%q) = %q, want %q", prompt, got, want)
+func TestOutlineGraph_RepairsInvalidSchedule(t *testing.T) {
+	calls := 0
+	useModel(t, func(_ context.Context, _ string, _ int, _ time.Duration, _ string, msgs []llmMsg) (string, error) {
+		calls++
+		if calls == 1 {
+			return `{"name":"Weekly","schedule":"every monday morning","estimatedNodes":3,"sections":[{"key":"all","goal":"g","nodes":3}]}`, nil
 		}
+		if !strings.Contains(msgs[len(msgs)-1].Content, `Invalid "schedule"`) {
+			t.Fatalf("expected invalid schedule feedback, got: %s", msgs[len(msgs)-1].Content)
+		}
+		return `{"name":"Weekly","schedule":"weekly mon 09:00","estimatedNodes":3,"sections":[{"key":"all","goal":"g","nodes":3}]}`, nil
+	})
+	out, err := outlineGraph(context.Background(), "system", "every monday morning", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if calls != 2 || out.Schedule != "weekly mon 09:00" {
+		t.Fatalf("got schedule %q in %d calls, want weekly mon 09:00 in 2", out.Schedule, calls)
 	}
 }

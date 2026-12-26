@@ -87,14 +87,19 @@ func CompileFresh(ctx context.Context, prompt string) (Plan, error) {
 		return Plan{}, err
 	}
 	cat := LoadCatalog()
-	p := basePlan(prompt, "")
+	p := newPlan()
 	nodes, err := compileGraphLLM(ctx, cat, prompt, &p)
 	if err != nil {
 		return Plan{}, err
 	}
-	p.Nodes = layoutGraph(nodes)
+	p.Nodes = nodes
+	pruneUnusedInput(&p)
+	p.Nodes = layoutGraph(p.Nodes)
 	if p.Name == "" {
 		p.Name = "Untitled Workflow"
+	}
+	if p.Description == "" {
+		p.Description = defaultDescription(prompt)
 	}
 	p.Sources = servicesOf(p.Nodes)
 	return p, nil
