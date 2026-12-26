@@ -231,11 +231,13 @@ func CompileForEval(ctx context.Context, prompt string, retrievalOnly bool) erro
 	if retrievalOnly {
 		return nil
 	}
-	p := basePlan(prompt, "")
+	p := newPlan()
 	nodes, err := authorGraph(ctx, cat, reduceSystemPrompt(cat, selected, credentialAvailability(ctx)), prompt, &p)
 	if err != nil {
 		return err
 	}
+	p.Nodes = nodes
+	pruneUnusedInput(&p)
 	traceOf(ctx).update(func(t *PlanTrace) { t.Nodes, t.Schedule, t.DefaultInput = nodes, p.Schedule, p.DefaultInput })
 	return nil
 }

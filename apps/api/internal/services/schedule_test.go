@@ -103,30 +103,6 @@ func TestDueAtWindowAndNext(t *testing.T) {
 	}
 }
 
-func TestScheduleFromWeekly(t *testing.T) {
-	for prompt, want := range map[string]string{
-		"every monday morning send me a competitor digest":     "weekly mon 09:00",
-		"every Friday at 5pm draft next week's content plan":   "weekly fri 17:00",
-		"weekly, compile the top 5 opportunities":              "weekly mon 09:00",
-		"every weekday at 8:30 check competitor pricing pages": "weekdays 08:30",
-		"on business days at 7am":                              "weekdays 07:00",
-		"today, summarise the news":                            "",
-	} {
-		got := ""
-		if s := scheduleFrom(strings.ToLower(prompt)); s != nil {
-			got = *s
-		}
-		if got != want {
-			t.Errorf("scheduleFrom(%q) = %q, want %q", prompt, got, want)
-		}
-		if got != "" {
-			if err := ValidateSchedule(got); err != nil {
-				t.Errorf("scheduleFrom produced an invalid schedule %q: %v", got, err)
-			}
-		}
-	}
-}
-
 // The schedule node's cron field is what the scheduler runs once the graph is
 // saved; switching the trigger to manual stops it.
 func TestSaveGraphDrivesTheScheduler(t *testing.T) {

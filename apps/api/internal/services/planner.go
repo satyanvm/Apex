@@ -59,10 +59,7 @@ type Plan struct {
 	Sources      []string           `json:"sources"` // distinct services used, for UI preview
 }
 
-var (
-	reEmail     = regexp.MustCompile(`[\w.+-]+@[\w-]+\.[\w.-]+`)
-	reSubreddit = regexp.MustCompile(`(?i)r/([A-Za-z0-9_]+)`)
-)
+var reEmail = regexp.MustCompile(`[\w.+-]+@[\w-]+\.[\w.-]+`)
 
 // planCache memoizes compiled plans by (prompt,name,email,schedule) so the create
 // dialog's debounced live preview (POST /workflows/plan on every pause in typing)
@@ -85,6 +82,8 @@ func CompilePrompt(ctx context.Context, prompt, name, email, schedule string) (P
 		return Plan{}, err
 	}
 	cacheKey := prompt + "\x00" + name + "\x00" + email + "\x00" + schedule + "\x00" + credentialFingerprint(ctx)
+	
+	// cache lookup if cache hits or not
 	planCache.Lock()
 	if p, ok := planCache.m[cacheKey]; ok {
 		planCache.Unlock()
@@ -99,7 +98,10 @@ func CompilePrompt(ctx context.Context, prompt, name, email, schedule string) (P
 	}
 
 	cat := LoadCatalog()
-	p := basePlan(prompt, email)
+	p := newPlan()
+	if e := firstEmail(email); e != "" {
+		p.DefaultInput["email"] = e
+	}
 
 	compiled, err := compileGraphLLM(ctx, cat, prompt, &p)
 	if err != nil {
@@ -115,6 +117,9 @@ func CompilePrompt(ctx context.Context, prompt, name, email, schedule string) (P
 	}
 	if p.Name == "" {
 		p.Name = "Untitled Workflow"
+	}
+	if p.Description == "" {
+		p.Description = defaultDescription(prompt)
 	}
 	if strings.TrimSpace(schedule) != "" {
 		s := schedule
@@ -135,27 +140,18 @@ func CompilePrompt(ctx context.Context, prompt, name, email, schedule string) (P
 	return p, nil
 }
 
-// basePlan fills in the plan metadata the compiler does not need a model for:
-// name/description/schedule/input extracted with regexes, no network. The reduce
-// model overrides any of these it has an opinion about (see overlayMeta). The
-// graph itself always comes from the model.
-func basePlan(prompt, email string) Plan {
-	lower := strings.ToLower(prompt)
-	input := map[string]any{}
-
-	topic := topicFrom(lower)
-	input["topic"] = topic
-	if e := firstEmail(email + " " + prompt); e != "" {
-		input["email"] = e
-	}
-
+// newPlan returns the empty Plan skeleton that the reduce/outline model fills.
+// Metadata (name, description, schedule, defaultInput) comes from the model
+// rather than regex heuristics over the prompt.
+func newPlan() Plan {
 	return Plan{
-		Name:         titleFrom(topic),
-		Description:  "Auto-generated from a prompt: " + truncateStr(strings.TrimSpace(prompt), 240),
 		Tags:         []string{"prompt"},
-		DefaultInput: input,
-		Schedule:     scheduleFrom(lower),
+		DefaultInput: map[string]any{},
 	}
+}
+
+func defaultDescription(prompt string) string {
+	return "Auto-generated from a prompt: " + truncateStr(strings.TrimSpace(prompt), 240)
 }
 
 /* --------------------------------- map phase --------------------------------- */
@@ -432,6 +428,10 @@ func authorGraphSingle(ctx context.Context, cat *Catalog, system, prompt string,
 			inputKeys[k] = true
 		}
 		errs := graphProblems(nodes, cat, inputKeys)
+		var resolvedSchedule string
+		if len(errs) == 0 {
+			resolvedSchedule, errs = scheduleProblems(nodes, spec.Schedule)
+		}
 		if len(errs) == 0 {
 			errs = validateCredentials(nodes, cat, credentialAvailability(ctx), prompt)
 		}
@@ -445,6 +445,7 @@ func authorGraphSingle(ctx context.Context, cat *Catalog, system, prompt string,
 			)
 			continue
 		}
+		spec.Schedule = resolvedSchedule
 		overlayMeta(spec, p)
 		return nodes, nil
 	}
@@ -519,7 +520,7 @@ Return ONE JSON object:
   "name": "short title",
   "description": "one sentence",
   "schedule": "hourly" | "daily HH:MM" | "weekdays HH:MM" | "weekly <mon..sun> HH:MM" | "<5-field cron>" | "",
-  "defaultInput": { "topic": "...", ... },
+  "defaultInput": { "<key>": "<default or empty string>" },
   "nodes": [
     { "key": "snake_case_unique", "type": "<node type id>", "name": "Human label",
       "dependsOn": ["upstream_key", ...], "config": { ... } }
@@ -530,16 +531,18 @@ GRAPH RULES (validated mechanically — violations are returned to you to fix):
 - Every "type" must be one of the node types listed below. No other types exist.
 - "key" values are unique; every "dependsOn" entry names an existing key; no cycles.
 - Fill every required config field of a node's schema.
-- Start with exactly one trigger node: trigger.schedule when the user wants a cadence
-  (also set "schedule"; 24-hour times, e.g. "weekly mon 09:00" for "every Monday
-  morning", "0 9 1 * *" for "on the 1st of each month"), else trigger.manual.
-  Triggers have no dependsOn.
+- Start with exactly one trigger node: trigger.schedule when the user wants a recurring
+  cadence (also set "schedule" to a valid cadence; 24-hour times, e.g. "weekly mon 09:00"
+  for "every Monday morning", "0 9 1 * *" for "on the 1st of each month"), an event/webhook
+  trigger when triggered by an external event, else trigger.manual. When NOT using
+  trigger.schedule, leave "schedule": "". Triggers have no dependsOn.
 - End with output node(s) matching how the user wants results delivered (email, slack,
   report). When in doubt, finish with output.report.
 
 DATA FLOW (exactness matters — an unknown reference FAILS the run):
-- Config strings support {{input.x}} (run input; put user-tunable values like topic or
-  email into defaultInput and reference them this way) and {{outputs.<key>.<field>}}
+- Config strings support {{input.x}} (run input; put user-tunable values into defaultInput
+  and reference them this way — only include keys the graph actually references, or {} if
+  none) and {{outputs.<key>.<field>}}
   where <key> is an upstream node's key and <field> is one of ITS listed outputs.
   Only reference fields listed in the upstream node's "outputs". Activepieces nodes
   (pieces.*) expose their whole JSON return value as "result" — e.g.
@@ -625,18 +628,68 @@ func toGraphNodes(spec reduceGraphSpec) []domain.GraphNode {
 	return nodes
 }
 
-// overlayMeta copies the reduce model's plan-level fields onto p (only when set —
-// the deterministic floor stays intact otherwise).
+// scheduleProblems validates the plan's top-level schedule and trigger.schedule
+// node consistency, returning the resolved schedule string (empty for
+// non-scheduled graphs) and any repair complaints.
+func scheduleProblems(nodes []domain.GraphNode, schedule string) (string, []string) {
+	top := strings.TrimSpace(schedule)
+	var errs []string
+	hasScheduleTrigger := false
+	var nodeCron string
+
+	for _, n := range nodes {
+		if n.Type != "trigger.schedule" {
+			continue
+		}
+		hasScheduleTrigger = true
+		if raw, ok := n.Config["cron"]; ok && raw != nil {
+			if c := strings.TrimSpace(fmt.Sprint(raw)); c != "" {
+				if err := ValidateSchedule(c); err != nil {
+					errs = append(errs, fmt.Sprintf("node '%s' (trigger.schedule) has invalid config.cron: %v", n.Key, err))
+				} else if nodeCron == "" {
+					nodeCron = c
+				}
+			}
+		}
+	}
+
+	if top != "" {
+		if err := ValidateSchedule(top); err != nil {
+			errs = append(errs, fmt.Sprintf("invalid \"schedule\": %v", err))
+		}
+	}
+
+	switch {
+	case hasScheduleTrigger && top == "" && nodeCron == "":
+		errs = append(errs, "graph uses trigger.schedule but neither top-level \"schedule\" nor the trigger node's config.cron is set — set \"schedule\" to hourly, daily HH:MM, weekdays HH:MM, weekly <day> HH:MM, or a 5-field cron")
+	case !hasScheduleTrigger && top != "":
+		errs = append(errs, fmt.Sprintf("\"schedule\" is set to %q but the graph has no trigger.schedule node — either use trigger.schedule as the trigger or set \"schedule\": \"\"", top))
+	}
+
+	if len(errs) > 0 {
+		return "", errs
+	}
+	if top != "" {
+		return top, nil
+	}
+	return nodeCron, nil
+}
+
+// overlayMeta copies the reduce model's plan-level fields onto p.
 func overlayMeta(spec reduceGraphSpec, p *Plan) {
-	if spec.Name != "" {
-		p.Name = spec.Name
+	if s := strings.TrimSpace(spec.Name); s != "" {
+		p.Name = s
 	}
-	if spec.Description != "" {
-		p.Description = spec.Description
+	if s := strings.TrimSpace(spec.Description); s != "" {
+		p.Description = s
 	}
-	if spec.Schedule != "" {
-		s := spec.Schedule
+	if s := strings.TrimSpace(spec.Schedule); s != "" {
 		p.Schedule = &s
+	} else {
+		p.Schedule = nil
+	}
+	if p.DefaultInput == nil {
+		p.DefaultInput = map[string]any{}
 	}
 	for k, v := range spec.DefaultInput {
 		p.DefaultInput[k] = v
@@ -644,11 +697,6 @@ func overlayMeta(spec reduceGraphSpec, p *Plan) {
 }
 
 /* ------------------------------- small helpers ------------------------------ */
-
-// keptInputs are read by the runtime directly (an agent with no prompt falls
-// back to the topic; email delivery to the email), so they stay even when no
-// node names them.
-var keptInputs = map[string]bool{"topic": true, "email": true}
 
 // pruneUnusedInput drops defaultInput keys no node references as input.<key>.
 // Models sometimes list inputs they then don't use, often with placeholder
@@ -666,9 +714,6 @@ func pruneUnusedInput(p *Plan) {
 	}
 	all := refs.String()
 	for k := range p.DefaultInput {
-		if keptInputs[k] {
-			continue
-		}
 		re := regexp.MustCompile(`\binput\.` + regexp.QuoteMeta(k) + `\b`)
 		if !re.MatchString(all) {
 			delete(p.DefaultInput, k)
@@ -709,149 +754,6 @@ func extractJSON(raw string) string {
 	return raw
 }
 
-// topicFrom pulls a rough subject out of the prompt: text after "about"/"on", else
-// "AI" (the overwhelming common case for this product).
-func topicFrom(lower string) string {
-	for _, kw := range []string{" about ", " on the topic of ", " regarding "} {
-		for from := 0; ; {
-			i := strings.Index(lower[from:], kw)
-			if i < 0 {
-				break
-			}
-			from += i + len(kw)
-			rest := strings.TrimSpace(strings.SplitN(lower[from:], " and ", 2)[0])
-			if cut := strings.IndexAny(rest, ".,;:()\n"); cut >= 0 {
-				rest = strings.TrimSpace(rest[:cut])
-			}
-			// "questions about it (stackexchange…" names no subject: skip
-			// pronoun references and keep looking.
-			if first, _, _ := strings.Cut(rest, " "); rest != "" && !topicPronouns[first] {
-				return truncateStr(rest, 60)
-			}
-		}
-	}
-	return "AI" // the overwhelming common case for this product
-}
-
-var topicPronouns = map[string]bool{
-	"it": true, "its": true, "this": true, "that": true, "these": true, "those": true,
-	"them": true, "they": true, "each": true, "which": true, "what": true, "how": true,
-}
-
-func titleFrom(topic string) string {
-	t := strings.TrimSpace(topic)
-	if t == "" || strings.EqualFold(t, "ai") {
-		return "AI Digest"
-	}
-	return strings.Title(t) + " Digest" //nolint:staticcheck // Title is fine for a short label
-}
-
-// reTimeOfDay matches an explicit clock time anywhere in the prompt. Each branch
-// captures the FULL time (hour, optional minutes, optional meridiem) so a lead-in like
-// "at" can't truncate "at 9:30pm" to "9". A time must carry at least one signal — a
-// lead-in word, a ":MM", or an am/pm — so stray numbers ("top 5 posts") never match.
-//
-//	branch 1: "at 9:30pm" / "by 8" / "around 17:00"  (lead-in word + time)
-//	branch 2: "9:30pm" / "17:00"                      (HH:MM, optional meridiem)
-//	branch 3: "9 am" / "9am"                          (hour + required meridiem)
-var reTimeOfDay = regexp.MustCompile(`(?i)\b(?:at|by|around)\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b|\b(\d{1,2}):(\d{2})\s*(am|pm)?\b|\b(\d{1,2})\s*(am|pm)\b`)
-
-// parseTimeOfDay pulls a "HH:MM" 24-hour clock time out of the prompt, if one is
-// stated. ok is false when no time is mentioned (caller falls back to a default).
-func parseTimeOfDay(lower string) (hh, mm int, ok bool) {
-	m := reTimeOfDay.FindStringSubmatch(lower)
-	if m == nil {
-		return 0, 0, false
-	}
-	var meridiem string
-	switch {
-	case m[1] != "": // lead-in: at/by/around H[:MM] [am/pm]
-		hh = atoiSafe(m[1])
-		if m[2] != "" {
-			mm = atoiSafe(m[2])
-		}
-		meridiem = m[3]
-	case m[4] != "": // HH:MM (+ optional am/pm)
-		hh = atoiSafe(m[4])
-		mm = atoiSafe(m[5])
-		meridiem = m[6]
-	default: // H am/pm
-		hh = atoiSafe(m[7])
-		meridiem = m[8]
-	}
-	switch strings.ToLower(meridiem) {
-	case "pm":
-		if hh < 12 {
-			hh += 12
-		}
-	case "am":
-		if hh == 12 {
-			hh = 0
-		}
-	}
-	if hh < 0 || hh > 23 || mm < 0 || mm > 59 {
-		return 0, 0, false
-	}
-	return hh, mm, true
-}
-
-// scheduleFrom infers a schedule string from the prompt: hourly, daily, weekdays
-// ("every weekday", "business days") or weekly ("every Monday", "weekly" → Monday),
-// carrying the stated time of day ("every day at 9 am" → "daily 09:00"); a cadence
-// with no time defaults to 09:00. schedule.go parses these strings.
-func scheduleFrom(lower string) *string {
-	hh, mm, hasTime := parseTimeOfDay(lower)
-	daily := strings.Contains(lower, "every morning") || strings.Contains(lower, "each morning") ||
-		strings.Contains(lower, "morning") || strings.Contains(lower, "daily") ||
-		strings.Contains(lower, "every day") || strings.Contains(lower, "each day") ||
-		strings.Contains(lower, "every evening") || strings.Contains(lower, "every night")
-	weekday := -1
-	for _, w := range strings.FieldsFunc(lower, func(r rune) bool { return r < 'a' || r > 'z' }) {
-		if len(w) >= 6 && strings.HasSuffix(w, "day") { // monday … sunday (not "today")
-			if d, ok := dayFromWord(w); ok {
-				weekday = d
-				break
-			}
-		}
-	}
-	weekly := weekday >= 0 || strings.Contains(lower, "weekly") || strings.Contains(lower, "every week") ||
-		strings.Contains(lower, "each week")
-	weekdaysOnly := strings.Contains(lower, "weekday") || strings.Contains(lower, "every workday") ||
-		strings.Contains(lower, "business day")
-	if !hasTime {
-		hh, mm = 9, 0 // a cadence with no time of day runs at 09:00
-	}
-	at := pad2(hh) + ":" + pad2(mm)
-	switch {
-	case strings.Contains(lower, "every hour") || strings.Contains(lower, "hourly"):
-		s := "hourly"
-		return &s
-	case weekdaysOnly:
-		s := "weekdays " + at
-		return &s
-	case weekly:
-		if weekday < 0 {
-			weekday = 1 // "weekly" with no day: Monday
-		}
-		s := "weekly " + [7]string{"sun", "mon", "tue", "wed", "thu", "fri", "sat"}[weekday] + " " + at
-		return &s
-	case daily || hasTime:
-		if !hasTime {
-			hh, mm = 9, 0 // "morning" with no explicit time
-		}
-		s := "daily " + pad2(hh) + ":" + pad2(mm)
-		return &s
-	}
-	return nil
-}
-
-func pad2(n int) string {
-	if n < 10 {
-		return "0" + itoa(n)
-	}
-	return itoa(n)
-}
-
 func atoiSafe(s string) int {
 	n := 0
 	for _, r := range s {
@@ -865,22 +767,9 @@ func atoiSafe(s string) int {
 
 func firstEmail(s string) string { return reEmail.FindString(s) }
 
-func toAnySlice(in []string) []any {
-	out := make([]any, len(in))
-	for i, s := range in {
-		out[i] = s
-	}
-	return out
-}
-
 func truncateStr(s string, n int) string {
 	if len(s) <= n {
 		return s
 	}
 	return s[:n] + "…"
 }
-
-// Unused-import guards for helpers kept for other callers.
-var _ = fmt.Sprintf
-var _ = reSubreddit
-var _ = toAnySlice
