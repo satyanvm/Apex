@@ -109,8 +109,8 @@ export async function getJSON<T>(path: string, init?: RequestInit): Promise<T> {
       window.location.assign(signInHref(window.location.pathname + window.location.search));
       throw new Error("Sign in to continue.");
     }
-    if (res.status === 403 || res.status === 429) {
-      // Ownership and daily-limit refusals carry a message meant for people.
+    if (res.status === 403 || res.status === 429 || res.status === 502) {
+      // Ownership, daily-limit, and upstream-provider errors carry a message meant for people.
       throw new Error(apiErrorMessage(body) ?? `API ${res.status} on ${path}`);
     }
     throw new Error(`API ${res.status} on ${path}: ${body.slice(0, 200)}`);

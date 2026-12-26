@@ -129,7 +129,7 @@ func (s *WorkflowService) Create(input validate.CreateWorkflowInput) (domain.Wor
 			return domain.WorkflowSummary{}, domain.BadRequest("schedule: " + err.Error())
 		}
 	}
-	plan, err := CompilePrompt(s.compileContext(input.Owner), promptText, input.Name, input.Email, schedule)
+	plan, err := CompilePrompt(s.compileContext(input.Owner), promptText, input.Name, schedule)
 	if err != nil {
 		return domain.WorkflowSummary{}, domain.Upstream("Could not compile that prompt into a workflow. " + err.Error())
 	}
@@ -242,8 +242,8 @@ func (s *WorkflowService) CreateFromGraph(name, description string, trigger doma
 
 // Plan compiles a prompt into a plan WITHOUT persisting anything — the dry-run that
 // powers the "preview the agents before you create" step in the UI.
-func (s *WorkflowService) Plan(owner *domain.MemberId, prompt, name, email, schedule string) (Plan, error) {
-	plan, err := CompilePrompt(s.compileContext(owner), prompt, name, email, schedule)
+func (s *WorkflowService) Plan(owner *domain.MemberId, prompt, name, schedule string) (Plan, error) {
+	plan, err := CompilePrompt(s.compileContext(owner), prompt, name, schedule)
 	if err != nil {
 		return Plan{}, domain.Upstream("Could not compile that prompt into a workflow. " + err.Error())
 	}

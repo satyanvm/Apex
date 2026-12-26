@@ -66,7 +66,7 @@ func planWorkflow(p *services.Platform) http.HandlerFunc {
 				return nil, 0, err
 			}
 			plan, err := p.Workflows.Plan(actorID(r), prompt, getStringField(body, "name"),
-				getStringField(body, "email"), getStringField(body, "schedule"))
+				getStringField(body, "schedule"))
 			if err != nil {
 				return nil, 0, err
 			}

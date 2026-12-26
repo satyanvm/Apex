@@ -93,3 +93,15 @@ func TestLLMProvider(t *testing.T) {
 		}
 	}
 }
+
+func TestGeminiErrorSummary(t *testing.T) {
+	raw := []byte("{\n  \"error\": {\n    \"code\": 403,\n    \"message\": \"Your API key was reported as leaked. Please use another API key.\",\n    \"status\": \"PERMISSION_DENIED\"\n  }\n}")
+	got := geminiErrorSummary(raw)
+	want := "PERMISSION_DENIED: Your API key was reported as leaked. Please use another API key."
+	if got != want {
+		t.Errorf("geminiErrorSummary = %q, want %q", got, want)
+	}
+	if plain := geminiErrorSummary([]byte("plain text error")); plain != "plain text error" {
+		t.Errorf("geminiErrorSummary plain = %q, want %q", plain, "plain text error")
+	}
+}

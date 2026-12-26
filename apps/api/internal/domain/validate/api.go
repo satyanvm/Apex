@@ -140,8 +140,6 @@ type CreateWorkflowInput struct {
 	// Prompt is the natural-language description the planner compiles into an agent
 	// graph. When present, Name/Description/graph are derived from it.
 	Prompt string
-	// Email is an optional recipient woven into the workflow's default run input.
-	Email string
 	// Owner is the signed-in member creating it; set by the HTTP layer.
 	Owner *domain.MemberId
 }
@@ -172,7 +170,6 @@ func ParseCreateWorkflowInput(body map[string]any) (CreateWorkflowInput, error) 
 		Trigger:     domain.TriggerType(trigger),
 		Tags:        getStringSlice(body, "tags"),
 		Prompt:      prompt,
-		Email:       getString(body, "email"),
 	}
 	if out.Tags == nil {
 		out.Tags = []string{}

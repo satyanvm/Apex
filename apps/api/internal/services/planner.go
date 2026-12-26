@@ -59,13 +59,11 @@ type Plan struct {
 	Sources      []string           `json:"sources"` // distinct services used, for UI preview
 }
 
-var reEmail = regexp.MustCompile(`[\w.+-]+@[\w-]+\.[\w.-]+`)
-
-// planCache memoizes compiled plans by (prompt,name,email,schedule) so the create
-// dialog's debounced live preview (POST /workflows/plan on every pause in typing)
-// doesn't re-run the full map-reduce for the same text, and Create reuses the
-// preview's work. Small and process-local by design. Only SUCCESSFUL compiles are
-// cached — a transient provider error must not pin a failure to a prompt.
+// planCache memoizes compiled plans by (prompt,name,schedule) so the create
+// dialog's live preview (POST /workflows/plan) doesn't re-run the full
+// map-reduce for the same text, and Create reuses the preview's work. Small and
+// process-local by design. Only SUCCESSFUL compiles are cached — a transient
+// provider error must not pin a failure to a prompt.
 var planCache = struct {
 	sync.Mutex
 	m map[string]Plan
@@ -76,13 +74,13 @@ const planCacheMax = 64
 // CompilePrompt turns a prompt into a Plan. name/schedule, when non-empty, override
 // what the planner infers. An error means the prompt was NOT compiled — there is no
 // deterministic floor beneath this any more, by design.
-func CompilePrompt(ctx context.Context, prompt, name, email, schedule string) (Plan, error) {
+func CompilePrompt(ctx context.Context, prompt, name, schedule string) (Plan, error) {
 	// Fail on configuration before spending a round trip to discover it.
 	if err := RequirePlannerKeys(); err != nil {
 		return Plan{}, err
 	}
-	cacheKey := prompt + "\x00" + name + "\x00" + email + "\x00" + schedule + "\x00" + credentialFingerprint(ctx)
-	
+	cacheKey := prompt + "\x00" + name + "\x00" + schedule + "\x00" + credentialFingerprint(ctx)
+
 	// cache lookup if cache hits or not
 	planCache.Lock()
 	if p, ok := planCache.m[cacheKey]; ok {
@@ -99,9 +97,6 @@ func CompilePrompt(ctx context.Context, prompt, name, email, schedule string) (P
 
 	cat := LoadCatalog()
 	p := newPlan()
-	if e := firstEmail(email); e != "" {
-		p.DefaultInput["email"] = e
-	}
 
 	compiled, err := compileGraphLLM(ctx, cat, prompt, &p)
 	if err != nil {
@@ -124,9 +119,6 @@ func CompilePrompt(ctx context.Context, prompt, name, email, schedule string) (P
 	if strings.TrimSpace(schedule) != "" {
 		s := schedule
 		p.Schedule = &s
-	}
-	if e := firstEmail(email); e != "" {
-		p.DefaultInput["email"] = e
 	}
 	p.Nodes = layoutGraph(p.Nodes)
 	p.Sources = servicesOf(p.Nodes)
@@ -764,8 +756,6 @@ func atoiSafe(s string) int {
 	}
 	return n
 }
-
-func firstEmail(s string) string { return reEmail.FindString(s) }
 
 func truncateStr(s string, n int) string {
 	if len(s) <= n {

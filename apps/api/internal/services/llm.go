@@ -357,8 +357,28 @@ func geminiPost(ctx context.Context, model string, body []byte) ([]byte, error) 
 				}
 			}
 		}
-		return nil, fmt.Errorf("%s: gemini %d: %s", model, resp.StatusCode, truncateStr(string(raw), 300))
+		return nil, fmt.Errorf("%s: gemini %d: %s", model, resp.StatusCode, geminiErrorSummary(raw))
 	}
+}
+
+// geminiErrorSummary extracts the human-readable status and message from a
+// Gemini JSON error response so callers do not waste their truncation budget on
+// pretty-printed JSON boilerplate.
+func geminiErrorSummary(raw []byte) string {
+	var e struct {
+		Error struct {
+			Message string `json:"message"`
+			Status  string `json:"status"`
+		} `json:"error"`
+	}
+	if json.Unmarshal(raw, &e) == nil && strings.TrimSpace(e.Error.Message) != "" {
+		msg := strings.TrimSpace(e.Error.Message)
+		if e.Error.Status != "" {
+			return fmt.Sprintf("%s: %s", e.Error.Status, truncateStr(msg, 300))
+		}
+		return truncateStr(msg, 300)
+	}
+	return truncateStr(string(raw), 300)
 }
 
 // sleepCtx waits d unless ctx ends first or would end before d elapses;

@@ -331,7 +331,7 @@ func embedQueryGemini(ctx context.Context, key, model string, dims int, text str
 	defer resp.Body.Close()
 	raw, _ := io.ReadAll(resp.Body)
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("gemini embed status %d: %s", resp.StatusCode, truncateStr(string(raw), 300))
+		return nil, fmt.Errorf("gemini embed status %d: %s", resp.StatusCode, geminiErrorSummary(raw))
 	}
 	var parsed struct {
 		Embedding struct {
