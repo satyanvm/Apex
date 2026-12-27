@@ -21,7 +21,7 @@ func TestCompilePrompt_MissingKeyNamesTheKey(t *testing.T) {
 	// rather than "compilation failed".
 	t.Setenv("GEMINI_API_KEY", "")
 	_, err := CompilePrompt(context.Background(),
-		"Every morning research the latest AI papers and email me at me@example.com", "", "")
+		"Every morning research the latest AI papers and email me at me@example.com", "")
 	if err == nil {
 		t.Fatal("GEMINI_API_KEY unset: expected an error, got a compiled plan")
 	}
@@ -33,13 +33,13 @@ func TestCompilePrompt_MissingKeyNamesTheKey(t *testing.T) {
 func TestCompilePrompt_FailuresAreNotCached(t *testing.T) {
 	t.Setenv("GEMINI_API_KEY", "")
 	const prompt = "keep me informed"
-	if _, err := CompilePrompt(context.Background(), prompt, "My Flow", ""); err == nil {
+	if _, err := CompilePrompt(context.Background(), prompt, "My Flow"); err == nil {
 		t.Fatal("expected a configuration error")
 	}
 	// A transient failure must not pin itself to the prompt: the same prompt has
 	// to be retried for real once the key is set, not served from cache.
 	planCache.Lock()
-	_, cached := planCache.m[prompt+"\x00My Flow\x00\x00"]
+	_, cached := planCache.m[prompt+"\x00My Flow\x00"]
 	planCache.Unlock()
 	if cached {
 		t.Fatal("a failed compile must not populate the plan cache")

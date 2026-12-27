@@ -51,6 +51,18 @@ export function timeAgo(iso: string, now: number = nowMs()): string {
   return `${d}d ago`;
 }
 
+/** Relative time until a future ISO timestamp: "in 15m", "in 2h", "in 1d". */
+export function timeUntil(iso: string, now: number = nowMs()): string {
+  const diff = Date.parse(iso) - now;
+  if (Number.isNaN(diff) || diff <= 30_000) return "shortly";
+  const m = Math.ceil(diff / 60_000);
+  if (m < 60) return `in ${m}m`;
+  const h = Math.round(m / 60);
+  if (h < 24) return `in ${h}h`;
+  const d = Math.round(h / 24);
+  return `in ${d}d`;
+}
+
 export function formatClock(iso: string): string {
   const d = new Date(iso);
   return d.toLocaleTimeString("en-US", {

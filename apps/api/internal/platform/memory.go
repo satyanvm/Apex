@@ -240,6 +240,9 @@ func (r *workflowRepo) Update(id domain.WorkflowId, patch WorkflowPatch) (domain
 			if patch.Schedule != nil {
 				w.Schedule = *patch.Schedule
 			}
+			if patch.RunOnceAt != nil {
+				w.RunOnceAt = *patch.RunOnceAt
+			}
 			if patch.UpdatedAt != nil {
 				w.UpdatedAt = *patch.UpdatedAt
 			}

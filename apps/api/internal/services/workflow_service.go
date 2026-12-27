@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"strings"
+	"time"
 
 	"github.com/agently/api/internal/domain"
 	"github.com/agently/api/internal/domain/validate"
@@ -115,21 +116,23 @@ func (s *WorkflowService) GetBySlug(slug string) (domain.WorkflowSummary, error)
 // configuration produced a library of identical-looking workflows that did not do
 // what they claimed.
 func (s *WorkflowService) Create(input validate.CreateWorkflowInput) (domain.WorkflowSummary, error) {
-	now := domain.Timestamp(s.deps.Clock.ISO())
+	// Validate one-shot delay before spending a compile call.
+	var runDelay time.Duration
+	if strings.TrimSpace(input.RunAfter) != "" {
+		d, err := ParseRunDelay(input.RunAfter)
+		if err != nil {
+			return domain.WorkflowSummary{}, domain.BadRequest("runAfter: " + err.Error())
+		}
+		runDelay = d
+	}
 
 	// Compile the prompt (or the name as a degenerate prompt) into a plan.
+	// Recurring cadences are strictly model-owned (authored from the prompt).
 	promptText := input.Prompt
 	if strings.TrimSpace(promptText) == "" {
 		promptText = input.Name + ". " + input.Description
 	}
-	schedule := ""
-	if input.Schedule != nil {
-		schedule = *input.Schedule
-		if err := ValidateSchedule(schedule); err != nil {
-			return domain.WorkflowSummary{}, domain.BadRequest("schedule: " + err.Error())
-		}
-	}
-	plan, err := CompilePrompt(s.compileContext(input.Owner), promptText, input.Name, schedule)
+	plan, err := CompilePrompt(s.compileContext(input.Owner), promptText, input.Name)
 	if err != nil {
 		return domain.WorkflowSummary{}, domain.Upstream("Could not compile that prompt into a workflow. " + err.Error())
 	}
@@ -157,16 +160,19 @@ func (s *WorkflowService) Create(input validate.CreateWorkflowInput) (domain.Wor
 	if len(tags) == 0 {
 		tags = plan.Tags
 	}
-	if plan.Schedule != nil && input.Schedule == nil {
-		// The planner wrote it; refuse a cadence the scheduler couldn't run
-		// rather than save a workflow that silently never fires.
-		if err := ValidateSchedule(*plan.Schedule); err != nil {
-			return domain.WorkflowSummary{}, domain.Upstream("The planner produced an invalid schedule. " + err.Error())
-		}
+
+	// Derive trigger + recurring schedule strictly from the compiled graph so
+	// trigger.manual (and webhook/event) graphs never carry a recurring schedule.
+	trigger, schedule, err := resolveGraphTriggerAndSchedule(plan.Nodes, plan.Schedule)
+	if err != nil {
+		return domain.WorkflowSummary{}, domain.Upstream("The planner produced an invalid schedule. " + err.Error())
 	}
-	trigger := input.Trigger
-	if plan.Schedule != nil && (trigger == "" || trigger == domain.TriggerManual) {
-		trigger = domain.TriggerSchedule
+
+	now := domain.Timestamp(s.deps.Clock.ISO())
+	var runOnceAt *domain.Timestamp
+	if runDelay > 0 {
+		fireAt := domain.Timestamp(time.UnixMilli(s.deps.Clock.Now()).UTC().Add(runDelay).Format(time.RFC3339))
+		runOnceAt = &fireAt
 	}
 
 	wfID := domain.NewWorkflowId()
@@ -174,13 +180,10 @@ func (s *WorkflowService) Create(input validate.CreateWorkflowInput) (domain.Wor
 	// the workflow with a nil version first, insert the version, then link it back.
 	wf := domain.Workflow{
 		ID: wfID, WorkspaceID: s.deps.Repos.Workspace.Get().ID, Slug: slug,
-		Name: name, Description: description, Trigger: trigger, Schedule: plan.Schedule,
+		Name: name, Description: description, Trigger: trigger, Schedule: schedule, RunOnceAt: runOnceAt,
 		Tags: tags, OwnerID: ownerID, AgentCount: len(plan.Nodes),
 		CurrentVersionID: nil, DefaultInput: plan.DefaultInput,
 		CreatedAt: now, UpdatedAt: now, ArchivedAt: nil,
-	}
-	if input.Schedule != nil {
-		wf.Schedule = input.Schedule
 	}
 	s.deps.Repos.Workflows.Insert(wf)
 
@@ -205,14 +208,14 @@ func (s *WorkflowService) Create(input validate.CreateWorkflowInput) (domain.Wor
 // no compile, version 1 is the graph as given. The caller validates it.
 func (s *WorkflowService) CreateFromGraph(name, description string, trigger domain.TriggerType, schedule *string,
 	nodes []domain.GraphNode, defaultInput map[string]any, tags []string) (domain.WorkflowSummary, error) {
-	if schedule != nil {
-		if err := ValidateSchedule(*schedule); err != nil {
-			return domain.WorkflowSummary{}, domain.BadRequest("schedule: " + err.Error())
-		}
+	resolvedTrigger, resolvedSchedule, err := resolveGraphTriggerAndSchedule(nodes, schedule)
+	if err != nil {
+		return domain.WorkflowSummary{}, domain.BadRequest("schedule: " + err.Error())
 	}
-	if trigger == "" {
-		trigger = domain.TriggerManual
+	if schedule != nil && strings.TrimSpace(*schedule) != "" && resolvedTrigger != domain.TriggerSchedule {
+		return domain.WorkflowSummary{}, domain.BadRequest("schedule can only be set on graphs with a trigger.schedule node")
 	}
+	trigger, schedule = resolvedTrigger, resolvedSchedule
 	now := domain.Timestamp(s.deps.Clock.ISO())
 	var ownerID *domain.MemberId
 	if members := s.deps.Repos.Members.All(); len(members) > 0 {
@@ -242,8 +245,8 @@ func (s *WorkflowService) CreateFromGraph(name, description string, trigger doma
 
 // Plan compiles a prompt into a plan WITHOUT persisting anything — the dry-run that
 // powers the "preview the agents before you create" step in the UI.
-func (s *WorkflowService) Plan(owner *domain.MemberId, prompt, name, schedule string) (Plan, error) {
-	plan, err := CompilePrompt(s.compileContext(owner), prompt, name, schedule)
+func (s *WorkflowService) Plan(owner *domain.MemberId, prompt, name string) (Plan, error) {
+	plan, err := CompilePrompt(s.compileContext(owner), prompt, name)
 	if err != nil {
 		return Plan{}, domain.Upstream("Could not compile that prompt into a workflow. " + err.Error())
 	}

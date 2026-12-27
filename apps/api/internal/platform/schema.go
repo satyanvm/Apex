@@ -31,6 +31,8 @@ var schemaUpgrades = []string{
 	`alter table runs add column if not exists failure_handled_at timestamptz`,
 	// 0016_run_cancel_relay.sql
 	`alter table runs add column if not exists cancel_signaled_at timestamptz`,
+	// 0018_workflow_run_once_at.sql
+	`alter table workflows add column if not exists run_once_at timestamptz`,
 }
 
 // EnsureSchema applies schemaUpgrades, then the embedded whole-file migrations.

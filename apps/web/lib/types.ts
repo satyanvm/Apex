@@ -56,7 +56,9 @@ export interface Workflow {
   status: RunStatus;
   agentCount: number;
   trigger: "manual" | "schedule" | "webhook" | "event";
-  schedule?: string;
+  schedule?: string | null;
+  /** Pending one-shot delayed run timestamp, independent of recurring `schedule`. */
+  runOnceAt?: string | null;
   owner: { name: string; initials: string };
   tags: string[];
   /** The plan's stored default run input (topic/email/sources), used to prefill launches. */

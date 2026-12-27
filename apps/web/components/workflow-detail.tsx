@@ -33,6 +33,7 @@ import {
   formatDuration,
   formatCompact,
   timeAgo,
+  timeUntil,
   nowMs,
 } from "@/lib/utils";
 
@@ -72,7 +73,7 @@ export function WorkflowDetail({
               <Avatar initials={wf.owner.initials} size="xs" /> {wf.owner.name}
             </span>
             <span className="text-ghost">·</span>
-            {wf.schedule ? (
+            {wf.trigger === "schedule" && wf.schedule ? (
               <span className="inline-flex items-center gap-1.5">
                 <Calendar className="size-3.5" /> {wf.schedule}
               </span>
@@ -80,6 +81,17 @@ export function WorkflowDetail({
               <span className="inline-flex items-center gap-1.5 capitalize">
                 <GitBranch className="size-3.5" /> {wf.trigger} trigger
               </span>
+            )}
+            {wf.runOnceAt && (
+              <>
+                <span className="text-ghost">·</span>
+                <span
+                  className="inline-flex items-center gap-1.5 text-accent-soft"
+                  title={new Date(wf.runOnceAt).toLocaleString()}
+                >
+                  <Clock className="size-3.5" /> Runs once {timeUntil(wf.runOnceAt)}
+                </span>
+              </>
             )}
             <span className="text-ghost">·</span>
             <span>created {timeAgo(wf.createdAt)}</span>

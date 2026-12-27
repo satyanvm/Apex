@@ -165,8 +165,8 @@ func scanWorkflow(row pgx.Row) (domain.Workflow, error) {
 	var agentCount int
 	var defaultInput, settings []byte
 	var created, updated any
-	var archived any
-	if err := row.Scan(&id, &ws, &slug, &name, &desc, &trigger, &schedule, &tags,
+	var archived, runOnceAt any
+	if err := row.Scan(&id, &ws, &slug, &name, &desc, &trigger, &schedule, &runOnceAt, &tags,
 		&ownerID, &agentCount, &currentVer, &created, &updated, &archived, &defaultInput, &settings); err != nil {
 		return w, err
 	}
@@ -175,6 +175,7 @@ func scanWorkflow(row pgx.Row) (domain.Workflow, error) {
 	w.Slug, w.Name, w.Description = slug, name, desc
 	w.Trigger = domain.TriggerType(trigger)
 	w.Schedule = schedule
+	w.RunOnceAt = anyTsPtr(runOnceAt)
 	w.Tags = tags
 	if ownerID != nil {
 		oid := domain.MemberId(*ownerID)
@@ -193,7 +194,7 @@ func scanWorkflow(row pgx.Row) (domain.Workflow, error) {
 	return w, nil
 }
 
-const workflowCols = `id, workspace_id, slug, name, description, trigger, schedule, tags, owner_id, agent_count, current_version_id, created_at, updated_at, archived_at, default_input, settings`
+const workflowCols = `id, workspace_id, slug, name, description, trigger, schedule, run_once_at, tags, owner_id, agent_count, current_version_id, created_at, updated_at, archived_at, default_input, settings`
 
 func (r *pgWorkflowRepo) All() []domain.Workflow {
 	rows, err := r.s.pool.Query(bg(), `select `+workflowCols+` from workflows order by created_at`)
@@ -234,9 +235,9 @@ func (r *pgWorkflowRepo) GetBySlug(slug string) (domain.Workflow, bool) {
 
 func (r *pgWorkflowRepo) Insert(w domain.Workflow) domain.Workflow {
 	_, err := r.s.pool.Exec(bg(),
-		`insert into workflows (`+workflowCols+`) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
+		`insert into workflows (`+workflowCols+`) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
 		string(w.ID), string(w.WorkspaceID), w.Slug, w.Name, w.Description, string(w.Trigger),
-		strArg(w.Schedule), w.Tags, idPtrArg(w.OwnerID), w.AgentCount, idPtrArg(w.CurrentVersionID),
+		strArg(w.Schedule), tsPtrArg(w.RunOnceAt), w.Tags, idPtrArg(w.OwnerID), w.AgentCount, idPtrArg(w.CurrentVersionID),
 		tsArg(w.CreatedAt), tsArg(w.UpdatedAt), tsPtrArg(w.ArchivedAt), jsonArg(orEmptyMap(w.DefaultInput)),
 		jsonArg(w.Settings))
 	r.s.fail("workflow.Insert", err)
@@ -262,6 +263,9 @@ func (r *pgWorkflowRepo) Update(id domain.WorkflowId, patch WorkflowPatch) (doma
 	}
 	if patch.Schedule != nil {
 		b.add("schedule", strArg(*patch.Schedule))
+	}
+	if patch.RunOnceAt != nil {
+		b.add("run_once_at", tsPtrArg(*patch.RunOnceAt))
 	}
 	if patch.UpdatedAt != nil {
 		b.add("updated_at", tsArg(*patch.UpdatedAt))

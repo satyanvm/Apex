@@ -27,6 +27,7 @@ import (
 
 	"github.com/agently/api/internal/domain"
 	"github.com/agently/api/internal/domain/validate"
+	"github.com/agently/api/internal/platform"
 )
 
 // Scheduler launches schedule-triggered workflows when they come due.
@@ -77,22 +78,57 @@ func (s *Scheduler) Start(ctx context.Context) {
 	}
 }
 
-// Tick evaluates every scheduled workflow once against `now` (already in s.loc).
+// Tick evaluates every workflow once against `now` (already in s.loc):
+//   - recurring workflows (`trigger == 'schedule'` + valid `schedule`)
+//   - one-shot delayed workflows (`runOnceAt != nil`, cleared upon firing)
+//
 // Exported so it can be unit-tested deterministically with a fixed time.
 func (s *Scheduler) Tick(now time.Time) {
 	for _, wf := range s.deps.Repos.Workflows.All() {
-		if wf.ArchivedAt != nil || wf.Trigger != domain.TriggerSchedule || wf.Schedule == nil {
+		if wf.ArchivedAt != nil {
 			continue
 		}
-		fireAt, ok := dueAt(*wf.Schedule, now, s.loc)
-		if !ok {
-			continue // unparseable schedule, or not due yet this period
+		if wf.Trigger == domain.TriggerSchedule && wf.Schedule != nil {
+			if fireAt, ok := dueAt(*wf.Schedule, now, s.loc); ok && !s.alreadyFired(wf.ID, fireAt) {
+				s.launch(wf, fireAt)
+			}
 		}
-		if s.alreadyFired(wf.ID, fireAt) {
-			continue
+		if wf.RunOnceAt != nil {
+			s.tickOneShot(wf, now)
 		}
-		s.launch(wf, fireAt)
 	}
+}
+
+// tickOneShot fires a workflow's pending one-shot deferred run once `now` reaches
+// wf.RunOnceAt and clears RunOnceAt first so it never double-fires or recurs.
+func (s *Scheduler) tickOneShot(wf domain.Workflow, now time.Time) {
+	if wf.RunOnceAt == nil {
+		return
+	}
+	fireAt, err := time.Parse(time.RFC3339, string(*wf.RunOnceAt))
+	if err != nil {
+		s.deps.Logger.Warn("scheduler: clearing unparseable runOnceAt", "workflow", wf.Slug, "value", string(*wf.RunOnceAt), "error", err.Error())
+		var clear *domain.Timestamp
+		_, _ = s.deps.Repos.Workflows.Update(wf.ID, platform.WorkflowPatch{RunOnceAt: &clear})
+		return
+	}
+	if now.Before(fireAt) {
+		return
+	}
+	var clear *domain.Timestamp
+	if _, err := s.deps.Repos.Workflows.Update(wf.ID, platform.WorkflowPatch{RunOnceAt: &clear}); err != nil {
+		s.deps.Logger.Error("scheduler: failed to clear runOnceAt", "workflow", wf.Slug, "error", err.Error())
+		return
+	}
+	_, err = s.runs.Launch(wf.Slug, validate.LaunchRunInput{
+		Trigger: domain.TriggerSchedule,
+		Input:   map[string]any{},
+	})
+	if err != nil {
+		s.deps.Logger.Error("scheduler: one-shot launch failed", "workflow", wf.Slug, "error", err.Error())
+		return
+	}
+	s.deps.Logger.Info("scheduler: launched one-shot delayed run", "workflow", wf.Slug, "fireAt", fireAt.Format(time.RFC3339))
 }
 
 func (s *Scheduler) launch(wf domain.Workflow, fireAt time.Time) {

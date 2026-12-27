@@ -154,17 +154,78 @@ func TestSaveGraphDrivesTheScheduler(t *testing.T) {
 	if _, err := plat.Workflows.SaveGraph("weekly-plan", graph(domain.GraphNode{Key: "start", Type: "trigger.schedule"})); err != nil {
 		t.Fatalf("re-save without cron: %v", err)
 	}
-	// Switching to a manual trigger turns the schedule off (the string is kept).
+	// Switching to a manual trigger turns the schedule off and clears the recurring string.
 	if _, err := plat.Workflows.SaveGraph("weekly-plan", graph(domain.GraphNode{Key: "start", Type: "trigger.manual"})); err != nil {
 		t.Fatal(err)
 	}
 	got, _ = plat.Repos.Workflows.GetBySlug("weekly-plan")
-	if got.Trigger != domain.TriggerManual || got.Schedule == nil {
-		t.Fatalf("after switching to manual: trigger=%s schedule=%v", got.Trigger, got.Schedule)
+	if got.Trigger != domain.TriggerManual || got.Schedule != nil {
+		t.Fatalf("after switching to manual: trigger=%s schedule=%v, want manual + nil", got.Trigger, got.Schedule)
 	}
 	sched.Tick(time.Date(2026, 10, 26, 9, 5, 0, 0, time.UTC)) // next Monday
 	if runs() != 1 {
 		t.Fatalf("a manual workflow must not be scheduled: %d runs", runs())
+	}
+}
+
+func TestParseRunDelay(t *testing.T) {
+	valid := map[string]time.Duration{
+		"15m":           15 * time.Minute,
+		"1h":            time.Hour,
+		"6h":            6 * time.Hour,
+		"1d":            24 * time.Hour,
+		"2h30m":         2*time.Hour + 30*time.Minute,
+		"1d 2h":         26 * time.Hour,
+		"in 15 minutes": 15 * time.Minute,
+		"in 1 hour":     time.Hour,
+		"in 1 day":      24 * time.Hour,
+		"In 2 Weeks":    14 * 24 * time.Hour,
+		"45 mins":       45 * time.Minute,
+	}
+	for raw, want := range valid {
+		got, err := ParseRunDelay(raw)
+		if err != nil {
+			t.Errorf("ParseRunDelay(%q) unexpected error: %v", raw, err)
+			continue
+		}
+		if got != want {
+			t.Errorf("ParseRunDelay(%q) = %v, want %v", raw, got, want)
+		}
+	}
+	for _, bad := range []string{
+		"", "   ", "in ", "0m", "-1h", "30s", "400d",
+		"daily 09:00", "hourly", "weekdays 09:00", "weekly mon 09:00", "0 9 * * *",
+		"tomorrow", "1x", "1 hour 2",
+	} {
+		if got, err := ParseRunDelay(bad); err == nil {
+			t.Errorf("ParseRunDelay(%q) should fail, got %v", bad, got)
+		}
+	}
+}
+
+func TestResolveGraphTriggerAndSchedule(t *testing.T) {
+	daily := "daily 09:00"
+	manualNodes := []domain.GraphNode{{Key: "start", Type: "trigger.manual", Config: map[string]any{}}}
+	webhookNodes := []domain.GraphNode{{Key: "start", Type: "trigger.webhook", Config: map[string]any{}}}
+	schedNodes := []domain.GraphNode{{Key: "start", Type: "trigger.schedule", Config: map[string]any{}}}
+	schedCronNodes := []domain.GraphNode{{Key: "start", Type: "trigger.schedule", Config: map[string]any{"cron": "weekly mon 09:00"}}}
+
+	// Non-schedule triggers must never carry a recurring schedule string.
+	if tr, sc, err := resolveGraphTriggerAndSchedule(manualNodes, &daily); err != nil || tr != domain.TriggerManual || sc != nil {
+		t.Fatalf("manual + stray schedule: got trigger=%s schedule=%v err=%v", tr, sc, err)
+	}
+	if tr, sc, err := resolveGraphTriggerAndSchedule(webhookNodes, &daily); err != nil || tr != domain.TriggerWebhook || sc != nil {
+		t.Fatalf("webhook + stray schedule: got trigger=%s schedule=%v err=%v", tr, sc, err)
+	}
+	// Schedule trigger adopts planSchedule or node config.cron.
+	if tr, sc, err := resolveGraphTriggerAndSchedule(schedNodes, &daily); err != nil || tr != domain.TriggerSchedule || sc == nil || *sc != daily {
+		t.Fatalf("schedule + plan schedule: got trigger=%s schedule=%v err=%v", tr, sc, err)
+	}
+	if tr, sc, err := resolveGraphTriggerAndSchedule(schedCronNodes, nil); err != nil || tr != domain.TriggerSchedule || sc == nil || *sc != "weekly mon 09:00" {
+		t.Fatalf("schedule + node cron: got trigger=%s schedule=%v err=%v", tr, sc, err)
+	}
+	if _, _, err := resolveGraphTriggerAndSchedule(schedNodes, nil); err == nil {
+		t.Fatal("schedule trigger without cron or planSchedule must error")
 	}
 }
 

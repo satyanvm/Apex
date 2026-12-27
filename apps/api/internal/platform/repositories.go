@@ -59,7 +59,8 @@ type WorkflowPatch struct {
 	DefaultInput     *map[string]any
 	Settings         *domain.WorkflowSettings
 	Trigger          *domain.TriggerType
-	Schedule         **string // double pointer: set vs set-to-null
+	Schedule         **string            // double pointer: set vs set-to-null
+	RunOnceAt        **domain.Timestamp  // double pointer: set vs set-to-null
 	UpdatedAt        *domain.Timestamp
 	ArchivedAt       *domain.Timestamp
 }

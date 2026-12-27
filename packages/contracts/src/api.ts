@@ -46,9 +46,8 @@ export const CreateWorkflowInput = z
     prompt: z.string().max(4000).default(""),
     description: z.string().max(2000).default(""),
     trigger: TriggerType.default("manual"),
-    schedule: z.string().nullable().default(null),
-    /** Optional recipient woven into the workflow's default run input. */
-    email: z.string().default(""),
+    /** Optional one-shot relative delay (e.g. "15m", "1h", "1d"). Recurring schedules belong in the prompt. */
+    runAfter: z.string().nullable().default(null),
     tags: z.array(z.string()).default([]),
   })
   .refine((v) => v.name.trim() !== "" || v.prompt.trim() !== "", {
@@ -61,8 +60,6 @@ export type CreateWorkflowInput = z.infer<typeof CreateWorkflowInput>;
 export const PlanWorkflowInput = z.object({
   prompt: z.string().min(1).max(4000),
   name: z.string().default(""),
-  email: z.string().default(""),
-  schedule: z.string().default(""),
 });
 export type PlanWorkflowInput = z.infer<typeof PlanWorkflowInput>;
 

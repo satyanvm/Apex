@@ -374,8 +374,6 @@ export interface WorkflowPlan {
 export async function planWorkflow(input: {
   prompt: string;
   name?: string;
-  email?: string;
-  schedule?: string;
 }): Promise<WorkflowPlan> {
   return getJSON<WorkflowPlan>("/api/workflows/plan", {
     method: "POST",
@@ -383,13 +381,14 @@ export async function planWorkflow(input: {
   });
 }
 
-/** Create a workflow from a prompt (compiles + persists a runnable graph). Returns
- *  the new workflow's slug so the caller can navigate to it. */
+/** Create a workflow from a prompt (compiles + persists a runnable graph).
+ *  Recurring schedules come solely from the prompt; `runAfter` schedules a
+ *  single deferred run (e.g. "15m", "1h", "1d"). Returns the new workflow's
+ *  slug so the caller can navigate to it. */
 export async function createWorkflow(input: {
   prompt: string;
   name?: string;
-  email?: string;
-  schedule?: string | null;
+  runAfter?: string;
 }): Promise<{ slug: string; name: string }> {
   const wf = await getJSON<{ slug: string; name: string }>("/api/workflows", {
     method: "POST",

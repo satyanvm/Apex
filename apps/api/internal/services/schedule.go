@@ -277,6 +277,123 @@ func NextFire(raw string, from time.Time) (time.Time, bool) {
 	return c.next(from)
 }
 
+const (
+	minRunDelay = time.Minute
+	maxRunDelay = 365 * 24 * time.Hour
+)
+
+// ParseRunDelay parses a one-shot relative delay (e.g. "15m", "1h", "6h", "1d",
+// "2h30m", "in 1 hour", "in 1 day"). Recurring schedules ("daily 09:00",
+// "hourly", cron) are rejected — those belong in the prompt.
+func ParseRunDelay(raw string) (time.Duration, error) {
+	invalid := func() (time.Duration, error) {
+		return 0, fmt.Errorf("%q is not a one-shot delay: use e.g. 15m, 1h, 6h, 1d (recurring schedules belong in the prompt)", raw)
+	}
+	s := strings.ToLower(strings.TrimSpace(raw))
+	if s == "" {
+		return 0, fmt.Errorf("empty delay")
+	}
+	if rest, ok := strings.CutPrefix(s, "in "); ok {
+		s = strings.TrimSpace(rest)
+	}
+	if s == "" {
+		return invalid()
+	}
+
+	var total time.Duration
+	parts := 0
+	for i := 0; i < len(s); {
+		for i < len(s) && (s[i] == ' ' || s[i] == '\t') {
+			i++
+		}
+		if i >= len(s) {
+			break
+		}
+		if s[i] < '0' || s[i] > '9' {
+			return invalid()
+		}
+		numStart := i
+		for i < len(s) && s[i] >= '0' && s[i] <= '9' {
+			i++
+		}
+		n, err := strconv.ParseInt(s[numStart:i], 10, 64)
+		if err != nil || n <= 0 || n > 1_000_000 {
+			return invalid()
+		}
+		for i < len(s) && (s[i] == ' ' || s[i] == '\t') {
+			i++
+		}
+		unitStart := i
+		for i < len(s) && s[i] >= 'a' && s[i] <= 'z' {
+			i++
+		}
+		if unitStart == i {
+			return invalid()
+		}
+		var unit time.Duration
+		switch s[unitStart:i] {
+		case "m", "min", "mins", "minute", "minutes":
+			unit = time.Minute
+		case "h", "hr", "hrs", "hour", "hours":
+			unit = time.Hour
+		case "d", "day", "days":
+			unit = 24 * time.Hour
+		case "w", "wk", "wks", "week", "weeks":
+			unit = 7 * 24 * time.Hour
+		default:
+			return invalid()
+		}
+		if time.Duration(n) > maxRunDelay/unit {
+			return 0, fmt.Errorf("delay %q exceeds maximum of 365 days", raw)
+		}
+		total += time.Duration(n) * unit
+		if total > maxRunDelay {
+			return 0, fmt.Errorf("delay %q exceeds maximum of 365 days", raw)
+		}
+		parts++
+	}
+	if parts == 0 || total < minRunDelay {
+		return invalid()
+	}
+	return total, nil
+}
+
+// resolveGraphTriggerAndSchedule derives a workflow's trigger and recurring
+// schedule strictly from its graph's trigger node (and, for trigger.schedule,
+// the planner's top-level schedule). Non-schedule graphs never carry a
+// recurring schedule string.
+func resolveGraphTriggerAndSchedule(nodes []domain.GraphNode, planSchedule *string) (domain.TriggerType, *string, error) {
+	cat := LoadCatalog()
+	for _, n := range nodes {
+		switch n.Type {
+		case "trigger.schedule":
+			cron := ""
+			if planSchedule != nil {
+				cron = strings.TrimSpace(*planSchedule)
+			}
+			if cron == "" && n.Config["cron"] != nil {
+				cron = strings.TrimSpace(fmt.Sprint(n.Config["cron"]))
+			}
+			if cron == "" {
+				return "", nil, fmt.Errorf("schedule trigger has no schedule")
+			}
+			if err := ValidateSchedule(cron); err != nil {
+				return "", nil, err
+			}
+			return domain.TriggerSchedule, &cron, nil
+		case "trigger.webhook":
+			return domain.TriggerWebhook, nil, nil
+		case "trigger.manual":
+			return domain.TriggerManual, nil, nil
+		default:
+			if meta, ok := cat.ByID[n.Type]; ok && meta.Kind == "trigger" {
+				return domain.TriggerEvent, nil, nil
+			}
+		}
+	}
+	return domain.TriggerManual, nil, nil
+}
+
 // graphSchedule reconciles a saved graph's trigger node with the workflow
 // row the scheduler reads (workflows.trigger / workflows.schedule):
 //
@@ -285,11 +402,12 @@ func NextFire(raw string, from time.Time) (time.Time, bool) {
 //   - a trigger.schedule node without one keeps the workflow's existing
 //     schedule; with neither, the save is rejected — a schedule trigger with no
 //     schedule would silently never run;
-//   - a manual / webhook trigger node on a workflow that WAS scheduled turns
-//     the schedule off (the string is kept, so switching back restores it).
+//   - a manual / webhook / event trigger node sets that trigger and clears any
+//     recurring schedule string so non-scheduled graphs stay consistent.
 //
 // It returns the patch fields to apply (nil = leave as is).
 func graphSchedule(nodes []domain.GraphNode, wf domain.Workflow) (*domain.TriggerType, **string, error) {
+	cat := LoadCatalog()
 	for _, n := range nodes {
 		switch n.Type {
 		case "trigger.schedule":
@@ -310,14 +428,24 @@ func graphSchedule(nodes []domain.GraphNode, wf domain.Workflow) (*domain.Trigge
 			ptr := &cron
 			return &sched, &ptr, nil
 		case "trigger.manual", "trigger.webhook":
-			if wf.Trigger != domain.TriggerSchedule {
-				return nil, nil, nil
-			}
 			t := domain.TriggerManual
 			if n.Type == "trigger.webhook" {
 				t = domain.TriggerWebhook
 			}
-			return &t, nil, nil
+			if wf.Trigger == t && wf.Schedule == nil {
+				return nil, nil, nil
+			}
+			var clear *string
+			return &t, &clear, nil
+		default:
+			if meta, ok := cat.ByID[n.Type]; ok && meta.Kind == "trigger" {
+				t := domain.TriggerEvent
+				if wf.Trigger == t && wf.Schedule == nil {
+					return nil, nil, nil
+				}
+				var clear *string
+				return &t, &clear, nil
+			}
 		}
 	}
 	return nil, nil, nil

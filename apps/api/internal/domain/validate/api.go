@@ -135,8 +135,11 @@ type CreateWorkflowInput struct {
 	Name        string
 	Description string
 	Trigger     domain.TriggerType
-	Schedule    *string
-	Tags        []string
+	// RunAfter is an optional one-shot relative delay (e.g. "15m", "1h", "1d")
+	// that schedules a single deferred run after creation. Recurring schedules
+	// are never accepted here; they come solely from the prompt.
+	RunAfter string
+	Tags     []string
 	// Prompt is the natural-language description the planner compiles into an agent
 	// graph. When present, Name/Description/graph are derived from it.
 	Prompt string
@@ -164,19 +167,22 @@ func ParseCreateWorkflowInput(body map[string]any) (CreateWorkflowInput, error) 
 	}
 	v.enumValue("trigger", trigger, domain.ValidTriggerTypes)
 
+	runAfter := strings.TrimSpace(getString(body, "runAfter"))
+	v.stringMaxLen("runAfter", runAfter, 64)
+
 	out := CreateWorkflowInput{
 		Name:        name,
 		Description: description,
 		Trigger:     domain.TriggerType(trigger),
+		RunAfter:    runAfter,
 		Tags:        getStringSlice(body, "tags"),
 		Prompt:      prompt,
 	}
 	if out.Tags == nil {
 		out.Tags = []string{}
 	}
-	if hasKey(body, "schedule") {
-		s := getString(body, "schedule")
-		out.Schedule = &s
+	if hasKey(body, "schedule") && strings.TrimSpace(getString(body, "schedule")) != "" {
+		v.add("schedule", "recurring schedules must be described in the prompt; use runAfter for a one-shot delay")
 	}
 	if v.HasErrors() {
 		return CreateWorkflowInput{}, v

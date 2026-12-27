@@ -59,7 +59,7 @@ type Plan struct {
 	Sources      []string           `json:"sources"` // distinct services used, for UI preview
 }
 
-// planCache memoizes compiled plans by (prompt,name,schedule) so the create
+// planCache memoizes compiled plans by (prompt,name) so the create
 // dialog's live preview (POST /workflows/plan) doesn't re-run the full
 // map-reduce for the same text, and Create reuses the preview's work. Small and
 // process-local by design. Only SUCCESSFUL compiles are cached — a transient
@@ -71,15 +71,17 @@ var planCache = struct {
 
 const planCacheMax = 64
 
-// CompilePrompt turns a prompt into a Plan. name/schedule, when non-empty, override
-// what the planner infers. An error means the prompt was NOT compiled — there is no
-// deterministic floor beneath this any more, by design.
-func CompilePrompt(ctx context.Context, prompt, name, schedule string) (Plan, error) {
+// CompilePrompt turns a prompt into a Plan. name, when non-empty, overrides what
+// the planner infers. Recurring schedules come solely from the prompt via the
+// planner (trigger.schedule + plan schedule), never from a caller override.
+// An error means the prompt was NOT compiled — there is no deterministic floor
+// beneath this any more, by design.
+func CompilePrompt(ctx context.Context, prompt, name string) (Plan, error) {
 	// Fail on configuration before spending a round trip to discover it.
 	if err := RequirePlannerKeys(); err != nil {
 		return Plan{}, err
 	}
-	cacheKey := prompt + "\x00" + name + "\x00" + schedule + "\x00" + credentialFingerprint(ctx)
+	cacheKey := prompt + "\x00" + name + "\x00" + credentialFingerprint(ctx)
 
 	// cache lookup if cache hits or not
 	planCache.Lock()
@@ -104,7 +106,12 @@ func CompilePrompt(ctx context.Context, prompt, name, schedule string) (Plan, er
 		return Plan{}, err
 	}
 	p.Nodes = compiled
+
+	// drop any defaultInput keys that no node config actually
+	// references keeping the run form from showing unused fields
+	// the model left behind
 	pruneUnusedInput(&p)
+
 	trace.update(func(t *PlanTrace) { t.Nodes, t.Schedule, t.DefaultInput = compiled, p.Schedule, p.DefaultInput })
 
 	if strings.TrimSpace(name) != "" {
@@ -115,10 +122,6 @@ func CompilePrompt(ctx context.Context, prompt, name, schedule string) (Plan, er
 	}
 	if p.Description == "" {
 		p.Description = defaultDescription(prompt)
-	}
-	if strings.TrimSpace(schedule) != "" {
-		s := schedule
-		p.Schedule = &s
 	}
 	p.Nodes = layoutGraph(p.Nodes)
 	p.Sources = servicesOf(p.Nodes)

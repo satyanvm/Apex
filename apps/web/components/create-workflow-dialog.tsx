@@ -2,14 +2,24 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { Sparkles, Loader2, Mail, Clock, ArrowRight } from "lucide-react";
+import { Sparkles, Loader2, Mail, Clock, Calendar, ArrowRight } from "lucide-react";
 import { Dialog, DialogHeader } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Segmented } from "@/components/ui/segmented";
 import { AgentGlyph } from "@/components/agent-glyph";
 import { planWorkflow, createWorkflow, type WorkflowPlan } from "@/lib/api";
 import { PENDING_PROMPT_KEY } from "@/lib/auth";
 import type { AgentRole } from "@/lib/types";
+
+type RunDelayOption = "" | "15m" | "1h" | "6h" | "1d";
+
+const RUN_DELAY_OPTIONS: { value: RunDelayOption; label: string }[] = [
+  { value: "", label: "None" },
+  { value: "15m", label: "In 15m" },
+  { value: "1h", label: "In 1h" },
+  { value: "6h", label: "In 6h" },
+  { value: "1d", label: "In 1d" },
+];
 
 const EXAMPLE =
   "Every morning, read new support emails, draft a reply to each from our help docs, and send the drafts to Priya to approve before they go out.";
@@ -30,6 +40,7 @@ export function CreateWorkflowDialog({
 }) {
   const router = useRouter();
   const [prompt, setPrompt] = React.useState("");
+  const [runAfter, setRunAfter] = React.useState<RunDelayOption>("");
   const [plan, setPlan] = React.useState<WorkflowPlan | null>(null);
   const [planning, setPlanning] = React.useState(false);
   const [creating, setCreating] = React.useState(false);
@@ -60,6 +71,7 @@ export function CreateWorkflowDialog({
   React.useEffect(() => {
     if (!open) {
       setPrompt("");
+      setRunAfter("");
       setPlan(null);
       setError(null);
       setCreating(false);
@@ -81,7 +93,10 @@ export function CreateWorkflowDialog({
     setCreating(true);
     setError(null);
     try {
-      const { slug } = await createWorkflow({ prompt: prompt.trim() });
+      const { slug } = await createWorkflow({
+        prompt: prompt.trim(),
+        ...(runAfter ? { runAfter } : {}),
+      });
       onOpenChange(false);
       router.push(`/workflows/${slug}`);
     } catch (e) {
@@ -113,6 +128,24 @@ export function CreateWorkflowDialog({
           >
             <Sparkles className="size-3" /> Use the example
           </button>
+        </div>
+
+        {/* One-shot deferred run (recurring schedules belong in the prompt) */}
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-muted">
+              <Clock className="size-3.5" /> Run once after
+            </span>
+            <Segmented<RunDelayOption>
+              size="sm"
+              value={runAfter}
+              onChange={setRunAfter}
+              options={RUN_DELAY_OPTIONS}
+            />
+          </div>
+          <p className="text-[11px] text-faint">
+            Runs this workflow once after a delay. For recurring cadences (daily, weekdays, weekly), include them in your prompt.
+          </p>
         </div>
 
         {/* On-demand preview of the compiled graph */}
@@ -162,7 +195,7 @@ export function CreateWorkflowDialog({
                 )}
                 {plan.schedule && (
                   <span className="inline-flex items-center gap-1">
-                    <Clock className="size-3" /> {plan.schedule}
+                    <Calendar className="size-3" /> Recurring: {plan.schedule}
                   </span>
                 )}
                 <span>{plan.nodes.length} agents</span>

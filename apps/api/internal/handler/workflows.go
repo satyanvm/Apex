@@ -65,8 +65,7 @@ func planWorkflow(p *services.Platform) http.HandlerFunc {
 			if err := takeLimit(p.CompileLimit, r, "compiles"); err != nil {
 				return nil, 0, err
 			}
-			plan, err := p.Workflows.Plan(actorID(r), prompt, getStringField(body, "name"),
-				getStringField(body, "schedule"))
+			plan, err := p.Workflows.Plan(actorID(r), prompt, getStringField(body, "name"))
 			if err != nil {
 				return nil, 0, err
 			}

@@ -87,6 +87,9 @@ type Workflow struct {
 	Description      string             `json:"description"`
 	Trigger          TriggerType        `json:"trigger"`
 	Schedule         *string            `json:"schedule"`
+	// RunOnceAt is a one-shot deferred run timestamp (from UI/API runAfter).
+	// Independent of recurring Schedule/trigger.schedule; cleared once fired.
+	RunOnceAt        *Timestamp         `json:"runOnceAt"`
 	Tags             []string           `json:"tags"`
 	OwnerID          *MemberId          `json:"ownerId"`
 	AgentCount       int                `json:"agentCount"`

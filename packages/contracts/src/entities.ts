@@ -137,6 +137,7 @@ export const Workflow = z.object({
   description: z.string(),
   trigger: TriggerType,
   schedule: z.string().nullable(),
+  runOnceAt: Timestamp.nullable().default(null),
   tags: z.array(z.string()),
   ownerId: Id.MemberId.nullable(),
   agentCount: z.number().int().nonnegative(),
