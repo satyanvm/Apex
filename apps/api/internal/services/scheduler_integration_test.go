@@ -70,7 +70,8 @@ func TestScheduler_OneShotDelayFiresOnceAndClears(t *testing.T) {
 
 	const prompt = "test-oneshot-delay-unique-prompt"
 	planCache.Lock()
-	planCache.m[prompt+"\x00\x00"] = Plan{
+	planCache.m[prompt+"\x00\x00"] = cachedPlan{
+		plan: 			Plan{
 		Name:        "One Shot Research",
 		Description: "Run once later",
 		Tags:        []string{"prompt"},
@@ -80,6 +81,8 @@ func TestScheduler_OneShotDelayFiresOnceAndClears(t *testing.T) {
 			{Key: "out", Type: "output.report", Name: "Report", DependsOn: []string{"start"}, Config: map[string]any{"title": "Done"}},
 		},
 		DefaultInput: map[string]any{},
+		},
+		expiryTime:		time.Now().Add(planCacheTTL),
 	}
 	planCache.Unlock()
 	t.Cleanup(func() {
@@ -153,17 +156,33 @@ func TestWorkflowCreate_RecurringComesFromModel(t *testing.T) {
 	const prompt = "test-recurring-model-owned-prompt"
 	cadence := "daily 09:00"
 	planCache.Lock()
-	planCache.m[prompt+"\x00\x00"] = Plan{
-		Name:        "Morning Brief",
-		Description: "Daily digest",
-		Tags:        []string{"prompt"},
-		Schedule:    &cadence,
-		Nodes: []domain.GraphNode{
-			{Key: "start", Type: "trigger.schedule", Name: "Every morning", Config: map[string]any{"cron": cadence}},
-			{Key: "out", Type: "output.report", Name: "Report", DependsOn: []string{"start"}, Config: map[string]any{"title": "Brief"}},
+	
+	planCache.m[prompt+"\x00\x00"] = cachedPlan{
+		plan:			Plan{
+			Name:        "Morning Brief",
+			Description: "Daily digest",
+			Tags:        []string{"prompt"},
+			Schedule:    &cadence,
+			Nodes: []domain.GraphNode{
+				{
+					Key:    "start",
+					Type:   "trigger.schedule",
+					Name:   "Every morning",
+					Config: map[string]any{"cron": cadence},
+				},
+				{
+					Key:       "out",
+					Type:      "output.report",
+					Name:      "Report",
+					DependsOn: []string{"start"},
+					Config:    map[string]any{"title": "Brief"},
+				},
+			},
+			DefaultInput: map[string]any{},
 		},
-		DefaultInput: map[string]any{},
+		expiryTime: time.Now().Add(planCacheTTL),
 	}
+
 	planCache.Unlock()
 	t.Cleanup(func() {
 		planCache.Lock()
