@@ -59,6 +59,11 @@ type Plan struct {
 	Sources      []string           `json:"sources"` // distinct services used, for UI preview
 }
 
+type cachedPlan struct {
+	plan			Plan
+	expiryTime		time.Time
+}
+
 // planCache memoizes compiled plans by (prompt,name) so the create
 // dialog's live preview (POST /workflows/plan) doesn't re-run the full
 // map-reduce for the same text, and Create reuses the preview's work. Small and
@@ -66,10 +71,10 @@ type Plan struct {
 // provider error must not pin a failure to a prompt.
 var planCache = struct {
 	sync.Mutex
-	m map[string]Plan
-}{m: map[string]Plan{}}
+	m map[string]cachedPlan
+}{m: map[string]cachedPlan{}}
 
-const planCacheMax = 64
+const planCacheTTL =  55 * time.Minute
 
 // CompilePrompt turns a prompt into a Plan. name, when non-empty, overrides what
 // the planner infers. Recurring schedules come solely from the prompt via the
@@ -86,8 +91,13 @@ func CompilePrompt(ctx context.Context, prompt, name string) (Plan, error) {
 	// cache lookup if cache hits or not
 	planCache.Lock()
 	if p, ok := planCache.m[cacheKey]; ok {
-		planCache.Unlock()
-		return p, nil
+		if !time.Now().Before(p.expiryTime) {
+			// in-built golang's delete function — delete(mapName, mapKey)
+			delete(planCache.m, cacheKey);
+		} else {
+			planCache.Unlock()
+			return p.plan, nil
+		}
 	}
 	planCache.Unlock()
 
@@ -126,11 +136,13 @@ func CompilePrompt(ctx context.Context, prompt, name string) (Plan, error) {
 	p.Nodes = layoutGraph(p.Nodes)
 	p.Sources = servicesOf(p.Nodes)
 
+	// cache store
 	planCache.Lock()
-	if len(planCache.m) >= planCacheMax { // crude but sufficient: reset when full
-		planCache.m = map[string]Plan{}
+
+	planCache.m[cacheKey] = cachedPlan{
+		plan:			p,
+		expiryTime:		time.Now().Add(planCacheTTL),
 	}
-	planCache.m[cacheKey] = p
 	planCache.Unlock()
 	return p, nil
 }
